@@ -310,7 +310,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-11-29.6.54';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-11-29.7.55';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -485,6 +485,7 @@ function supaStore(sb) {
     async trash() { await sb.rpc('purge_trash'); return norm(ok(await sb.from('events').select(cols + ',deleted_at').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(200))); },
     async restore(id) { const r = await sb.rpc('restore_event', { p_id: id }); if (r.error) throw r.error; },
     async setApproved(id, v) { ok(await sb.from('profiles').update({ approved: v }).eq('id', id)); },
+    async profileNow(id) { const { data, error } = await sb.from('profiles').select('approved,left_at').eq('id', id).maybeSingle(); if (error) throw error; return data; },
     async setAdmin(id, v) { ok(await sb.from('profiles').update({ is_admin: v }).eq('id', id)); },
     async saveProfile(id, p) { ok(await sb.from('profiles').update({ name: p.name, title: p.title }).eq('id', id)); },
   };
@@ -559,6 +560,7 @@ function demoStore() {
     async trash() { const lim = new Date(Date.now() - 30 * 864e5).toISOString(); db.events = db.events.filter(e => !e.deleted_at || e.deleted_at > lim); persist(); return cp(db.events.filter(e => e.deleted_at).sort((a, b) => a.deleted_at < b.deleted_at ? 1 : -1)); },
     async restore(id) { delete db.events.find(e => e.id === id).deleted_at; persist(); },
     async setApproved(id, v) { db.profiles.find(p => p.id === id).approved = v; persist(); },
+    async profileNow(id) { let d = db; try { d = JSON.parse(localStorage.getItem('sched84-demo')) || db; } catch (e) {} const q = d.profiles.find(p => p.id === id); return q ? { approved: q.approved, left_at: q.left_at } : null; },
     async setAdmin(id, v) { db.profiles.find(p => p.id === id).is_admin = v; persist(); },
     async saveProfile(id, p) { Object.assign(db.profiles.find(x => x.id === id), p); persist(); },
   };
@@ -1091,7 +1093,13 @@ function viewSet() {
     if (!(await ask(`미가입으로 등록해 둔 "${from.name}"와 가입한 "${to.name}" 계정을 연결하시겠습니까?`, { sub: `미가입 "${from.name}" 이름으로 들어 있던 일정과 순서가 가입한 계정으로 넘어가고, 미가입 줄은 없어집니다. 되돌릴 수 없습니다.` }))) return;
     act(() => store.linkMember(from.id, to.id));
   };
-  const approve = p => async () => { const w = twinOf(p); if (w) return linkTwin(w, p)(); act(() => store.setApproved(p.id, true)); };
+  // 다른 관리자가 먼저 승인(또는 처리)했으면 알려 주고 화면만 새로 고침
+  const approve = p => async () => {
+    let now; try { now = await store.profileNow(p.id); } catch (e) { return toast(errText(e)); }
+    if (!now || now.approved || now.left_at) { await notice(now && now.approved ? `${p.name} 님은 이미 승인되었습니다.` : '이미 처리된 가입 신청입니다.'); return refresh(); }
+    const w = twinOf(p); if (w) return linkTwin(w, p)();
+    act(() => store.setApproved(p.id, true));
+  };
   const removeLeaver = p => async () => {
     if (!(await ask(`퇴사자 "${p.name}" 님을 목록에서 삭제하시겠습니까?`, { sub: '이 사람이 들어 있던 과거 일정과 이름 표시는 그대로 남습니다. 다시 근무하게 되면 새로 가입하면 됩니다.' }))) return;
     act(() => store.hideLeaver(p.id));
@@ -1401,6 +1409,17 @@ function openCat(init) {
 
 /* ---------- 확인 창 (예/아니오) ---------- */
 const SKIP_DEL = 'sched84-noask-del';   // '1' 이면 일정 삭제 때 확인 창을 띄우지 않음
+// 확인 버튼 하나짜리 안내 창
+function notice(msg, sub = '') {
+  return new Promise(res => {
+    const done = () => { ov.remove(); res(); };
+    const ov = h('div', { class: 'ov mid', id: 'nt', style: 'z-index:15', role: 'dialog', 'aria-modal': 'true', onclick: ev => { if (ev.target === ov) done(); } },
+      h('div', { class: 'sheet', style: 'max-width:360px' }, h('h3', { style: 'margin-bottom:6px' }, msg), sub && h('p', { class: 'help', style: 'margin:0' }, sub),
+        h('div', { class: 'btns' }, h('button', { class: 'btn ghost', style: 'display:none' }), h('button', { class: 'btn', onclick: done }, '확인'))));
+    ov.querySelector('.btn.ghost').onclick = done;   // Esc 로도 닫히게(숨은 닫기 버튼)
+    document.body.append(ov);
+  });
+}
 function ask(msg, { sub = '', skipKey = null } = {}) {
   if (skipKey && LS.get(skipKey) === '1') return Promise.resolve(true);
   return new Promise(res => {
