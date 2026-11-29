@@ -289,9 +289,9 @@ body.fullpg .tabs{z-index:11}
 @media (max-width:430px){.mrow{padding-left:12px;padding-right:10px}.mrow .macts{gap:4px}.mrow .macts .btn.sm{padding:6px 8px;font-size:12.5px}.mrow .ordpair{gap:3px;margin-left:0}.mrow .ord.xs{width:26px;height:26px}}
 /* PC 큰 화면: 달력·팀 보기는 화면을 넓게, 달력 칸은 창 높이에 맞춰 크게 */
 @media (min-width:1000px){
-body[data-view=cal] #app,body[data-view=team] #app{max-width:1280px}
+body[data-view=cal] #app,body[data-view=team] #app{max-width:min(1500px,84vw,170vh)}   /* 화면 폭·높이에 맞춘 비율: 양옆 여백을 남기고, 납작한 화면에서는 더 좁게 */
 body[data-view=cal] .grid.card{margin:0;border-radius:14px;border:.5px solid var(--line)}
-body[data-view=cal] .cell{min-height:max(104px,calc((100vh - 300px)/var(--rows,6)));padding:6px 3px 6px}
+body[data-view=cal] .cell{min-height:var(--cellh,104px);padding:5px 3px 5px}   /* 칸 높이는 한 달이 한 화면에 들어오게 viewCal 이 계산 */
 body[data-view=cal] .grid .chip{font-size:12.5px;letter-spacing:-.02em;padding:2px 6px;margin:3px 2px 0}
 body[data-view=cal] .more{font-size:12px}
 body[data-view=team] .team th,body[data-view=team] .team td{font-size:13.5px;padding:6px}
@@ -310,7 +310,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-11-29.10.58';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-11-29.11.59';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -999,9 +999,13 @@ function eventItem(e, showWho = true, back = null, { day = null, uid = null } = 
 /* ---------- 달력 ---------- */
 function viewCal() {
   const [start, , rows] = monthSpan(), t = today(), mon = S.month.slice(0, 7);
-  const grid = h('div', { class: 'grid card' + (slideDir > 0 ? ' inL' : slideDir < 0 ? ' inR' : ''), style: `--rows:${rows}` }, DOW.map((d, i) => h('div', { class: 'dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') }, d)));
+  // PC 큰 화면: 한 달 전체가 스크롤 없이 보이도록 칸 높이를 창 높이에서 계산(너무 크지도 작지도 않게 96~170px — 아주 낮은 창에서는 조금 스크롤), 칸에 들어갈 일정 수도 거기에 맞춤
+  const wide = WIDE(), tabsTop = wide && document.querySelector('.tabs') ? document.querySelector('.tabs').getBoundingClientRect().top : innerHeight - 56,
+    cellH = wide ? Math.min(170, Math.max(96, Math.floor((tabsTop - calTop - 38 - 10) / rows))) : 0;
+  const max = wide ? Math.max(2, Math.floor((cellH - 30) / 22)) : 4;   // 폰은 칩 4개까지
+  const grid = h('div', { class: 'grid card' + (slideDir > 0 ? ' inL' : slideDir < 0 ? ' inR' : ''), style: `--rows:${rows}` + (wide ? `;--cellh:${cellH}px` : '') }, DOW.map((d, i) => h('div', { class: 'dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') }, d)));
   for (let i = 0; i < rows * 7; i++) {
-    const d = addDays(start, i), evs = uniqEvents(onDay(d)), dw = i % 7, max = WIDE() ? 6 : 4;   // 칩이 한 줄이라 4개까지 (PC 큰 화면은 6개)
+    const d = addDays(start, i), evs = uniqEvents(onDay(d)), dw = i % 7;
     grid.append(h('button', { class: 'cell' + (d.slice(0, 7) !== mon ? ' out' : '') + (d === t ? ' today' : '') + (d === S.sel ? ' sel' : ''), onclick: () => { S.sel = d; viewCal(); openDay(d); } },
       h('span', { class: 'numrow' }, h('span', { class: 'num' + (dw === 0 ? ' sun' : dw === 6 ? ' sat' : '') }, parse(d).getDate()), d === t && h('span', { class: 'todaytag' }, '오늘')),
       evs.slice(0, evs.length > max ? max - 1 : max).map(e => h('span', { class: 'chip ' + ec(e) }, calChipKids(e))),
@@ -1011,7 +1015,10 @@ function viewCal() {
   const evs = onDay(S.sel);
   elMain.replaceChildren(filterBar(), grid, h('h2', {}, `${md(S.sel)} 일정`),
     h('div', { class: 'card list' }, evs.length ? evs.map(e => eventItem(e)) : h('div', { class: 'empty' }, '등록된 일정이 없습니다.')));
+  if (wide) { const top = Math.round(grid.getBoundingClientRect().top + scrollY); if (Math.abs(top - calTop) > 6) { calTop = top; viewCal(); } }   // 달력 위쪽 높이를 실제로 재서 한 번 더 맞춤
 }
+let calTop = 250, rzT = 0;
+addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (S.me && S.view === 'cal' && document.querySelector('.grid') && !document.querySelector('.ov')) viewCal(); }, 150); });
 
 /* ---------- 팀 보기(주간) ---------- */
 function viewTeam() {
