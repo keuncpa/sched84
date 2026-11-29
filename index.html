@@ -310,7 +310,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-11-29.7.55';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-11-29.8.56';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -574,6 +574,11 @@ const S = {
   hide: new Set(), onlyMine: false, sheet: false,
   client: '', teamBy: 'people', colorBy: 'client',   // 거래처 필터 / 팀 보기 기준 / 칩 색 기준(거래처·유형)
 };
+// 자동 업데이트로 화면이 다시 열릴 때, 보고 있던 탭·달·주·필터를 그대로 이어 줌 (1분 안에 다시 열린 경우만)
+try {
+  const r = JSON.parse(sessionStorage.getItem('sched84-resume') || 'null'); sessionStorage.removeItem('sched84-resume');
+  if (r && Date.now() - r.t < 60000) for (const k of ['view', 'month', 'week', 'sel', 'client', 'teamBy', 'onlyMine']) if (r[k] !== undefined && typeof r[k] === typeof S[k]) S[k] = r[k];
+} catch (e) { /* 무시 */ }
 // (예전의 '색: 유형' 전환과 유형별 숨기기 버튼은 없앰 — 항상 거래처 색, 거래처 없는 일정은 유형 색)   // 사용자가 '색: 유형'으로 바꿔 둔 경우만 유형 색
 const app = document.getElementById('app');
 const mount = (...kids) => app.replaceChildren(...kids.filter(k => k != null && k !== false));
@@ -1581,15 +1586,28 @@ function openForm(init) {
 }
 
 // 새 버전 확인: 앱을 켜 둔 채로 두어도 다음에 화면을 볼 때 최신으로 바뀌게 함
+let newV = null, lastVCheck = 0;
+const busyNow = () => !!document.querySelector('.ov') || !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('input,textarea,select'));   // 창이 떠 있거나 입력 중
+function goVersion(v) {
+  try { sessionStorage.setItem('sched84-resume', JSON.stringify({ t: Date.now(), view: S.view, month: S.month, week: S.week, sel: S.sel, client: S.client, teamBy: S.teamBy, onlyMine: S.onlyMine })); } catch (e) { /* 무시 */ }
+  location.replace(location.pathname + '?v=' + encodeURIComponent(v));
+}
 async function checkVersion() {
-  if (DEMO || S.sheet) return;
+  if (DEMO) return;
+  if (newV) { if (!busyNow()) goVersion(newV); return; }
+  lastVCheck = Date.now();
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
     const v = (await r.json()).v;
-    if (v && v !== APP_VERSION && !location.search.includes('v=' + encodeURIComponent(v))) location.replace(location.pathname + '?v=' + encodeURIComponent(v));
+    if (v && v !== APP_VERSION && !location.search.includes('v=' + encodeURIComponent(v))) { newV = v; if (!busyNow()) goVersion(v); }
   } catch (e) { /* 오프라인 등은 무시 */ }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+// 아무 데나 누르거나 키를 누르면 새 버전이 있는지 확인(15초에 한 번만 서버에 물어봄). 새 버전이 있으면 바로 바뀌고,
+// 창이 떠 있거나 입력 중이면 기다렸다가 그 창을 닫은 뒤 처음 누를 때 바뀜 — 쓰던 내용이 날아가지 않게
+const touchCheck = () => { if (newV || Date.now() - lastVCheck > 15000) checkVersion(); };
+document.addEventListener('pointerdown', touchCheck, true);
+document.addEventListener('keydown', touchCheck, true);
 // 상단 [새로고침] 버튼: 새 버전이 있으면 앱을 새 버전으로 바꾸고, 없으면 일정·구성원·유형을 서버에서 다시 받아옴
 async function manualUpdate(btn) {
   btn.disabled = true; const label = btn.textContent; btn.textContent = '확인 중…';
