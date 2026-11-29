@@ -282,6 +282,10 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px soli
 #toast{background:rgba(44,44,46,.94);border-radius:999px;padding:10px 18px}
 /* 전체 화면(일정 상세·거래처 화면)에서도 아래 탭 바는 계속 위에 떠 있음 */
 body.fullpg .tabs{z-index:11}
+/* 구성원 줄: 이름은 절대 줄바꿈하지 않고, 자리가 모자라면 오른쪽 버튼들이 줄어들거나 아래 줄로 내려감 */
+.mrow{gap:8px}.mrow .mname{flex:1 0 auto;min-width:0}.mrow .mname .tt{white-space:nowrap;word-break:keep-all;display:flex;align-items:center;gap:5px}.mrow .mname .tt .badge{flex:none}
+.mrow .macts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto;min-width:0}.mrow .macts .btn,.mrow .macts .ordpair{flex:none;white-space:nowrap}
+@media (max-width:430px){.mrow{padding-left:12px;padding-right:10px}.mrow .macts{gap:4px}.mrow .macts .btn.sm{padding:6px 8px;font-size:12.5px}.mrow .ordpair{gap:3px;margin-left:0}.mrow .ord.xs{width:26px;height:26px}}
 /* PC 큰 화면: 달력·팀 보기는 화면을 넓게, 달력 칸은 창 높이에 맞춰 크게 */
 @media (min-width:1000px){
 body[data-view=cal] #app,body[data-view=team] #app{max-width:1280px}
@@ -305,7 +309,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-11-29.4.52';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-11-29.5.53';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1091,9 +1095,9 @@ function viewSet() {
     if (!(await ask(`퇴사자 "${p.name}" 님을 목록에서 삭제하시겠습니까?`, { sub: '이 사람이 들어 있던 과거 일정과 이름 표시는 그대로 남습니다. 다시 근무하게 되면 새로 가입하면 됩니다.' }))) return;
     act(() => store.hideLeaver(p.id));
   };
-  const row = p => h('div', { class: 'item', style: 'align-items:center' },
-    h('span', { style: 'flex:1' }, h('div', { class: 'tt' }, p.name, p.is_admin && h('span', { class: 'badge t-field' }, '관리자'), p.left_at ? h('span', { class: 'badge fill c-gray' }, '퇴사') : p.pending ? h('span', { class: 'badge fill c-gray' }, '미가입') : !p.approved && h('span', { class: 'badge t-deadline' }, '승인 대기')), h('div', { class: 'ss' }, p.title || '')),
-    S.me.is_admin && h('span', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end' },
+  const row = p => h('div', { class: 'item mrow', style: 'align-items:center' },
+    h('span', { class: 'mname' }, h('div', { class: 'tt' }, p.name, p.is_admin && h('span', { class: 'badge t-field' }, '관리자'), p.left_at ? h('span', { class: 'badge fill c-gray' }, '퇴사') : p.pending ? h('span', { class: 'badge fill c-gray' }, '미가입') : !p.approved && h('span', { class: 'badge t-deadline' }, '승인 대기')), h('div', { class: 'ss' }, p.title || '')),
+    S.me.is_admin && h('span', { class: 'macts' },
       p.approved && !p.pending && (p.id !== S.user.id || admins > 1) && h('button', { class: 'btn sm ghost', onclick: () => act(() => store.setAdmin(p.id, !p.is_admin)) }, p.is_admin ? '관리자 해제' : '관리자 지정'),
       p.approved && !p.is_admin && h('button', { class: 'btn sm ghost', onclick: leave(p) }, '퇴사 처리'),   // 관리자는 퇴사 처리 버튼 없음(먼저 관리자 해제)
       !p.approved && !p.left_at && waiting.length > 0 && linkSelect(p),
