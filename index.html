@@ -310,7 +310,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-11-29.9.57';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-11-29.10.58';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -884,6 +884,22 @@ document.addEventListener('keydown', e => {
     shift(dx < 0 ? 1 : -1);
   }, { passive: true });
   document.addEventListener('touchcancel', () => { ok = false; }, { passive: true });
+})();
+// 떠 있는 화면(일정 상세·거래처 일정 등)에서 왼쪽 끝을 잡고 오른쪽으로 밀면 뒤로(목록으로/닫기). 입력 창은 실수로 날아가지 않게 제외
+(() => {
+  let x0 = 0, y0 = 0, t0 = 0, top = null;
+  document.addEventListener('touchstart', e => {
+    const ovs = document.querySelectorAll('.ov'), o = ovs[ovs.length - 1], t = e.touches[0];
+    top = o && e.touches.length === 1 && t.clientX < 36 && !o.querySelector('form') ? o : null;
+    if (top) { x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); }
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    const o = top; top = null; if (!o || !o.isConnected) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (!(dx > 60 && dx > Math.abs(dy) * 1.5 && Date.now() - t0 < 800)) return;
+    const b = o.querySelector('.dtop .btn.ghost, .btns .btn.ghost'); if (b) b.click(); else closeSheet();
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { top = null; }, { passive: true });
 })();
 // 달력에서 앞뒤 달을 미리 받아 둠 → 밀었을 때 일정이 바로 보임
 function warmMonths() {
