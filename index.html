@@ -310,7 +310,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-11-29.8.56';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-11-29.9.57';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1331,7 +1331,7 @@ function clientCard() {
   const draw = () => {
     const q = clientQ.trim().toLowerCase();
     const list = CLIENTS.filter(c => (q ? c.name.toLowerCase().includes(q) : (c.active || clientShowHidden)));   // 검색할 때는 숨긴 거래처도 함께 찾음
-    box.replaceChildren(...list.map(c => h('button', { class: 'item', onclick: () => openClientEdit(c) },
+    box.replaceChildren(...list.map(c => h('button', { class: 'item', onclick: () => openClientMenu(c) },
       h('span', { style: 'flex:1;min-width:0' }, h('div', { class: 'tt' }, h('i', { class: 'dot c-' + c.color }), c.name, !c.active && h('span', { class: 'badge fill c-gray' }, '숨김'))))),
       ...(list.length ? [] : [h('div', { class: 'empty' }, CLIENTS.length ? '찾는 거래처가 없습니다.' : '등록된 거래처가 없습니다.')]));
     if (tog) tog.textContent = clientShowHidden ? '숨긴 거래처 접기' : `숨긴 거래처 ${hiddenN}곳 보기`;
@@ -1342,6 +1342,14 @@ function clientCard() {
     h('div', { class: 'pad', style: 'display:flex;gap:8px;padding-bottom:8px' }, CLIENTS.length > 6 ? search : h('span', { style: 'flex:1' }),
       h('button', { class: 'btn ghost', style: 'flex:none;padding:10px 14px', onclick: () => openClientEdit({ name: '', color: freshColor(), active: true }) }, '+ 추가')),
     box, tog);
+}
+// 거래처를 누르면: 거래처 수정 / 이 거래처로 일정 등록 (숨긴 거래처는 일정 등록 없음)
+function openClientMenu(c) {
+  sheetAt('mid', h('h3', {}, h('i', { class: 'dot c-' + c.color }), c.name),
+    h('div', { class: 'mmenu' },
+      c.active && h('button', { class: 'btn', onclick: () => openForm({ client_id: c.id, start_date: today() }) }, '일정 등록'),
+      h('button', { class: 'btn ghost', onclick: () => openClientEdit(c) }, '거래처 수정')),
+    h('div', { class: 'btns' }, h('button', { class: 'btn ghost', onclick: closeSheet }, '닫기')));
 }
 function openClientEdit(init) {
   const c = { ...init };
