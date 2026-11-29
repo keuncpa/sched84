@@ -294,7 +294,7 @@ body.fullpg .tabs{z-index:11}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-11-29.1.49';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-11-29.2.50';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -460,6 +460,7 @@ function supaStore(sb) {
       if (add.length) ok(await sb.from('event_members').insert(add.map(u => ({ event_id: id, user_id: u, role: roles[u] || null, ...sp(u) }))));
       for (const u of changed) ok(await sb.from('event_members').update({ role: roles[u] || null, ...sp(u) }).eq('event_id', id).eq('user_id', u));
     },
+    async notifySignup() { const { error } = await sb.functions.invoke('notify', { body: { kind: 'signup' } }); if (error) throw error; },
     async notify(id, users, kind) { const { data, error } = await sb.functions.invoke('notify', { body: { event_id: id, user_ids: users, kind } }); if (error) throw error; return data; },
     async registerPush(endpoint, p256dh, auth) { ok(await sb.rpc('register_push', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth })); },
     async unregisterPush(endpoint) { ok(await sb.rpc('unregister_push', { p_endpoint: endpoint })); },
@@ -535,6 +536,7 @@ function demoStore() {
       e.roles = Object.fromEntries(e.members.map(u => [u, fresh(u) ? roles[u] : (e.roles || {})[u]]).filter(([, r]) => r));
       e.spans = Object.fromEntries(e.members.map(u => [u, fresh(u) ? spans[u] : (e.spans || {})[u]]).filter(([, r]) => r && (r[0] || r[1]))); persist();
     },
+    async notifySignup() {},
     async notify(id, users) { return { sent: 0, failed: 0, devices: 0, demo: users.length }; },
     async registerPush() {}, async unregisterPush() {},
     async remove(id) { db.events.find(e => e.id === id).deleted_at = new Date().toISOString(); persist(); },
@@ -761,10 +763,12 @@ function renderNewPassword() {
       } catch (e) { toast(errText(e)); btn.disabled = false; }
     } }, h('label', {}, '새 비밀번호'), p1, h('label', {}, '새 비밀번호 확인'), p2, h('div', { class: 'btns' }, btn))));
 }
+let signupPinged = false;
 function renderPending() {
   if (S.me && S.me.left_at) return mount(h('div', { class: 'auth' },
     h('h1', {}, '이용이 종료된 계정'), h('p', {}, '퇴사 처리된 계정이라 일정표를 볼 수 없습니다. 다시 이용해야 하면 관리자에게 문의해 주세요.'),
     h('div', { class: 'btns' }, h('button', { class: 'btn ghost', onclick: logout }, '로그아웃'))));
+  if (!signupPinged) { signupPinged = true; store.notifySignup().catch(() => {}); }   // 관리자에게 가입 신청 알림 (서버가 한 사람당 한 번만 보냄)
   mount(h('div', { class: 'auth' },
     h('h1', {}, '승인 대기 중'), h('p', {}, '가입 신청이 접수되었습니다. 관리자가 승인하면 일정표를 볼 수 있습니다.'),
     h('div', { class: 'btns' },
