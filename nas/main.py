@@ -141,8 +141,15 @@ def main():
         cfg = json.load(open(os.path.join(HERE, 'config.json'), encoding='utf-8'))
     except Exception as e:
         print('config.json 을 읽지 못했습니다. config.example.json 을 복사해 config.json 으로 만들고 값을 채워 주세요. (%s)' % e); return 1
-    if '--check' in sys.argv:
-        return check(cfg)
+    if '--check' in sys.argv:                          # 결과를 log/check.txt 에도 남김 (File Station 에서 열어 볼 수 있게)
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            try: code = check(cfg)
+            except Exception as e: print('✗ 확인 중 오류:', e); code = 1
+        os.makedirs(os.path.join(HERE, 'log'), exist_ok=True)
+        open(os.path.join(HERE, 'log', 'check.txt'), 'w', encoding='utf-8').write(datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S\n') + buf.getvalue())
+        print(buf.getvalue()); return code
     sp = os.path.join(HERE, 'state.json')
     try: state = json.load(open(sp, encoding='utf-8'))
     except Exception: state = {}
