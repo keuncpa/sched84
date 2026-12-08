@@ -1,0 +1,5 @@
+nas/config.json
+nas/state.json
+nas/log/
+nas/vendor/
+__pycache__/

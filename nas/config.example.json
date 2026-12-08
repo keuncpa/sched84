@@ -1,0 +1,6 @@
+{
+  "folder": "/volume1/감사 84부/NAS 동기화/07. 일정표",
+  "url": "https://<프로젝트>.supabase.co",
+  "publishable_key": "sb_publishable_…  (앱 config.js 에 있는 공개 키와 같은 것)",
+  "token": "앱 설정 > 엑셀 연동 > [연결 키 만들기] 로 만든 키를 여기에 붙여 넣기"
+}
