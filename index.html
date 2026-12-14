@@ -272,6 +272,7 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px soli
 .roles{border:0;background:var(--fillc)}.roles>div{border-bottom:.5px solid var(--line)}.roles select{border:0;background:var(--card)}
 .ord{border:0;background:var(--fillc)}
 .kbox{max-height:292px;overflow-y:auto;-webkit-overflow-scrolling:touch;border-top:.5px solid var(--line)}.kbox .item{width:100%;background:none;border:0;text-align:left;font:inherit;color:inherit;padding:9px 14px}.kbox .item .tt{font-size:15px;font-weight:500}
+.kbox.xlpick{max-height:178px;margin:-2px 0 10px;border:.5px solid var(--line);border-radius:10px}
 .kpage .dlab{font-size:17px;font-weight:700;color:var(--text);margin-bottom:8px}.kpage .item .tt{font-size:16px}.kpage .item .ss{font-size:14.5px;color:var(--text);opacity:.82;margin-top:2px}.kpage .dsec{padding-top:14px}
 .ordpair{display:inline-flex;gap:4px;margin-left:2px}.ord.xs{width:28px;height:28px;border-radius:14px;font-size:10px}
 .team tr.me .who{color:var(--brand);box-shadow:inset 3px 0 0 var(--brand)}
@@ -310,7 +311,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-14.2.68';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-14.3.69';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1268,9 +1269,23 @@ function xlOpen(l) {
 }
 function xlReview(r) {
   let kind = 'client'; const rows = [];
-  const opts = () => [h('option', { value: '' }, '거래처 선택'), ...CLIENTS.filter(c => c.active).sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(c => h('option', { value: c.name }, c.name))];
+  const names = () => CLIENTS.filter(c => c.active).map(c => c.name).sort((a, b) => a.localeCompare(b, 'ko')), boxes = [];
   const list = h('div', {}), kinds = h('div', { class: 'mode', style: 'margin:0 0 10px' });
-  const addRow = () => { const sel = h('select', { class: 'inp', 'aria-label': '거래처' }, opts()), work = h('input', { type: 'text', maxlength: 40, placeholder: '업무 (선택) 예: 재고실사', 'aria-label': '업무' }); rows.push({ sel, work }); list.append(h('div', { class: 'row2', style: 'margin-bottom:8px' }, h('div', {}, sel), h('div', {}, work))); };
+  // 거래처 고르기: 글자를 치면 아래 목록이 좁혀지고, 눌러서 고름 (거래처가 많아 스크롤만으로는 찾기 어려움)
+  const addRow = () => {
+    const q = { client: '' }, box = h('div', { class: 'kbox xlpick', style: 'display:none' });
+    const work = h('input', { type: 'text', maxlength: 40, placeholder: '업무 (선택) 예: 재고실사', 'aria-label': '업무', onfocus: () => { box.style.display = 'none'; } });
+    const show = () => {
+      const s = inp.value.trim().toLowerCase(), all = names(), hit = all.find(n => n.toLowerCase() === s), found = all.filter(n => !s || n.toLowerCase().includes(s));
+      q.client = hit || ''; boxes.forEach(b => { b.style.display = 'none'; });
+      box.replaceChildren(...found.map(n => h('button', { class: 'item', onclick: () => { inp.value = n; q.client = n; box.style.display = 'none'; } }, h('div', { class: 'tt' }, n))),
+        ...(found.length ? [] : [h('div', { class: 'empty' }, '찾는 거래처가 없습니다.')]));
+      box.style.display = hit && found.length === 1 ? 'none' : '';
+    };
+    const inp = h('input', { type: 'text', maxlength: 40, placeholder: '거래처 검색', 'aria-label': '거래처', autocomplete: 'off', oninput: show, onfocus: show });
+    q.inp = inp; q.work = work; rows.push(q); boxes.push(box);
+    list.append(h('div', { class: 'row2', style: 'margin-bottom:8px' }, h('div', {}, inp), h('div', {}, work)), box);
+  };
   const more = h('button', { class: 'btn sm ghost', onclick: addRow }, '+ 거래처 추가'), one = h('input', { type: 'text', maxlength: 40, placeholder: '예: 교육, 워크숍', 'aria-label': '내용' });
   const draw = () => {
     kinds.replaceChildren(...[['client', '거래처 일정'], ['leave', '휴가'], ['etc', '기타 일정'], ['skip', '무시']].map(([v, l]) => h('button', { class: kind === v ? 'on' : '', onclick: () => { kind = v; draw(); } }, l)));
@@ -1280,7 +1295,7 @@ function xlReview(r) {
   const hint = h('p', { class: 'help', style: 'margin:8px 0 0' });
   const save = async () => {
     let items = [];
-    if (kind === 'client') { items = rows.filter(q => q.sel.value).map(q => ({ client: q.sel.value, work: q.work.value.trim() })); if (!items.length) return toast('거래처를 골라 주세요.'); }
+    if (kind === 'client') { if (rows.some(q => q.inp.value.trim() && !q.client)) return toast('목록에서 거래처를 골라 주세요.'); items = rows.filter(q => q.client).map(q => ({ client: q.client, work: q.work.value.trim() })); if (!items.length) return toast('거래처를 골라 주세요.'); }
     if (kind === 'etc') { if (!one.value.trim()) return toast('내용을 적어 주세요.'); items = [{ client: '', work: one.value.trim() }]; }
     if (kind === 'leave') items = [{ client: '', work: '휴가' }];
     try { await store.xlResolve(r.text, kind, items); closeSheet(); toast('저장했습니다. 다음 확인 때(5분 안) 반영됩니다.'); await refresh(); } catch (e) { toast(errText(e)); }
