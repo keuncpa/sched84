@@ -211,6 +211,11 @@ main{padding:10px 16px 96px}
 h2{font-size:13px;font-weight:400;color:var(--sub);margin:22px 14px 7px}
 .card{border:0;border-radius:12px}
 h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-color:transparent}h2.sec+*{margin:0 0 12px}.shut{display:none!important}
+.arow{display:flex;align-items:center;gap:8px}.atxt{flex:1;min-width:0;font-size:15.5px;line-height:1.4;word-break:keep-all}.atxt.none{color:var(--sub)}.arow .btn{flex:none;text-decoration:none}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
+.ftile{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1.6;width:100%;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--fillc);color:var(--sub);font:inherit;font-size:13.5px;font-weight:600}
+.ftile img{width:100%;height:100%;object-fit:cover;display:block}.ftile span{position:absolute;left:0;right:0;bottom:0;padding:3px 7px;font-size:11.5px;font-weight:500;color:#fff;background:rgba(0,0,0,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.ftile.add{cursor:pointer;font-weight:500;margin:0}.ftile.add b{font-weight:500}.ftile.add input{position:absolute;width:1px;height:1px;opacity:0}.fbig{display:block;max-width:100%;max-height:62vh;margin:0 auto;border-radius:10px}
 .sech{display:flex;align-items:center;width:100%;padding:15px 6px;background:none;border:0;font:inherit;font-size:16px;font-weight:600;color:var(--text);text-align:left}
 .sech .chev{flex:none;margin:-3px 4px 0 auto;width:8px;height:8px;border-right:1.5px solid var(--sub);border-bottom:1.5px solid var(--sub);transform:rotate(45deg)}.sech.on .chev{transform:rotate(-135deg);margin-top:4px}
 .sech .ndot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--danger,#c0392b);margin-left:7px}.sech:active{opacity:.6}
@@ -315,7 +320,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-14.5.71';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-14.6.73';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -440,14 +445,36 @@ function supaStore(sb) {
     async hideLeaver(id) { const d = ok(await sb.from('profiles').update({ hidden: true }).eq('id', id).select('id,hidden')); if (!d || !d.length || !d[0].hidden) throw new Error('permission denied'); },
     async linkMember(from, to) { const r = await sb.rpc('link_member', { p_from: from, p_to: to }); if (r.error) throw r.error; },
     async setOrder(list) { await Promise.all(list.map(async ([id, sort]) => { const d = ok(await sb.from('profiles').update({ sort }).eq('id', id).select('id,sort')); if (!d || !d.length || d[0].sort !== sort) throw new Error('permission denied'); })); },
-    async clients() { return ok(await sb.from('clients').select('id,name,color,active').order('name')); },
+    // 주소 칸(v17)이 아직 없는 서버에서도 거래처 목록은 나오게 함
+    async clients() { const r = await sb.from('clients').select('id,name,color,active,address').order('name'); return r.error ? ok(await sb.from('clients').select('id,name,color,active').order('name')) : r.data; },
     async saveClient(c) {
       const row = { name: c.name, color: c.color, active: c.active };
       const d = c.id ? ok(await sb.from('clients').update(row).eq('id', c.id).select('id')) : ok(await sb.from('clients').insert(row).select('id'));
       if (!d || !d.length) throw new Error('permission denied');
     },
-    async deleteClient(id) { const d = ok(await sb.from('clients').delete().eq('id', id).select('id')); if (!d.length) throw new Error('permission denied'); },
+    async deleteClient(id) {
+      const fs = await sb.from('client_files').select('path').eq('client_id', id);   // 거래처를 지우면 올려 둔 파일도 함께 지움
+      const d = ok(await sb.from('clients').delete().eq('id', id).select('id')); if (!d.length) throw new Error('permission denied');
+      if (fs.data && fs.data.length) await sb.storage.from('client-files').remove(fs.data.map(x => x.path));
+    },
     async clientEvents(id) { return norm(ok(await sb.from('events').select(cols).eq('client_id', id).is('deleted_at', null).order('start_date', { ascending: false }).limit(300))); },
+    // 거래처 정보(v17): 주소는 팀원 누구나 고침. 명함·사업자등록증은 비공개 보관함에 올리고, 볼 때는 1시간짜리 주소를 받아 보여 줌
+    async setAddress(id, a) { const r = await sb.rpc('client_set_address', { p_id: id, p_address: a }); if (r.error) throw r.error; },
+    async clientFiles(id) {
+      const rows = ok(await sb.from('client_files').select('id,kind,path,label,mime,created_by').eq('client_id', id).order('created_at'));
+      if (!rows.length) return [];
+      const s = await sb.storage.from('client-files').createSignedUrls(rows.map(r => r.path), 3600), m = {};
+      (s.data || []).forEach(x => { if (x.signedUrl) m[x.path] = x.signedUrl; });
+      return rows.map(r => ({ ...r, url: m[r.path] || '' }));
+    },
+    async addClientFile(cid, kind, up) {
+      const path = `${cid}/${crypto.randomUUID()}.${up.ext}`;
+      const r = await sb.storage.from('client-files').upload(path, up.blob, { contentType: up.mime }); if (r.error) throw r.error;
+      const q = await sb.from('client_files').insert({ client_id: cid, kind, path, mime: up.mime }).select('id');
+      if (q.error) { await sb.storage.from('client-files').remove([path]); throw q.error; }
+    },
+    async labelClientFile(id, label) { const d = ok(await sb.from('client_files').update({ label }).eq('id', id).select('id')); if (!d.length) throw new Error('permission denied'); },
+    async delClientFile(f) { const d = ok(await sb.from('client_files').delete().eq('id', f.id).select('id')); if (!d.length) throw new Error('permission denied'); await sb.storage.from('client-files').remove([f.path]); },
     // 퇴사 처리: 접근만 막고(승인 해제) 그 사람의 일정·배정 기록은 그대로 둠 / 복귀: 다시 승인
     async setLeft(id, left) { ok(await sb.from('profiles').update(left ? { approved: false, is_admin: false, left_at: new Date().toISOString() } : { approved: true, left_at: null }).eq('id', id)); },
     async categories() { return ok(await sb.from('categories').select('id,label,color,shared,active,sort').order('sort')); },
@@ -510,6 +537,7 @@ function supaStore(sb) {
 }
 
 /* ---------- 저장소: 데모(서버 연결 전 미리보기) ---------- */
+const demoFiles = [];
 function demoStore() {
   const KEY = 'sched84-demo';
   const t = today(), mon = mondayOf(t);
@@ -553,6 +581,11 @@ function demoStore() {
     },
     async deleteClient(id) { if (db.events.some(e => e.client_id === id)) throw new Error('violates foreign key constraint'); db.clients = db.clients.filter(c => c.id !== id); persist(); },
     async clientEvents(id) { return cp(db.events.filter(e => e.client_id === id && !e.deleted_at).sort((a, b) => a.start_date < b.start_date ? 1 : -1)); },
+    async setAddress(id, a) { db.clients.find(c => c.id === id).address = a; persist(); },
+    async clientFiles(id) { return demoFiles.filter(f => f.client_id === id).map(f => ({ ...f })); },
+    async addClientFile(cid, kind, up) { demoFiles.push({ id: 'f' + Date.now(), client_id: cid, kind, path: '', label: '', mime: up.mime, created_by: S.user.id, url: URL.createObjectURL(up.blob) }); },
+    async labelClientFile(id, label) { demoFiles.find(f => f.id === id).label = label; },
+    async delClientFile(f) { demoFiles.splice(demoFiles.findIndex(x => x.id === f.id), 1); },
     async setLeft(id, left) { const q = db.profiles.find(x => x.id === id); if (left) Object.assign(q, { approved: false, is_admin: false, left_at: new Date().toISOString() }); else Object.assign(q, { approved: true, left_at: null }); persist(); },
     async categories() { return cp(db.categories); },
     async saveCategory(c) { if (c.id) Object.assign(db.categories.find(x => x.id === c.id), c); else db.categories.push({ ...c, id: 'c' + Date.now() }); persist(); },
@@ -848,6 +881,7 @@ function renderShell() {
 const TAB_ICONS = {
   cal: '<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
   team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.4a5 5 0 0 1 3 4.6v1"/>',
+  cli: '<path d="M4 21V5.5A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5V21M15 10h3.5a1.5 1.5 0 0 1 1.5 1.5V21M2.5 21h19M8 8h3M8 12h3M8 16h3"/>',
   mine: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5v-1a5.5 5.5 0 0 1 5.5-5.5h4a5.5 5.5 0 0 1 5.5 5.5v1"/>',
   set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
 };
@@ -855,9 +889,9 @@ function setView(v) { closeSheet(); S.view = v; refresh(); window.scrollTo(0, 0)
 const WIDE = () => window.matchMedia('(min-width:1000px)').matches;
 function renderChrome() {
   document.body.dataset.view = S.view;   // PC 큰 화면에서 달력·팀 보기만 넓게 쓰기 위한 표시
-  const tabs = [['cal', '달력'], ['team', '팀 보기'], ['mine', '내 일정'], ['set', '설정']];
+  const tabs = [['cal', '달력'], ['team', '팀 보기'], ['mine', '내 일정'], ['cli', '거래처'], ['set', '설정']];
   elTabs.replaceChildren(...tabs.map(([v, lb]) => { const ic = h('b', { 'aria-hidden': 'true' }); ic.innerHTML = `<svg viewBox="0 0 24 24">${TAB_ICONS[v]}</svg>`; return h('button', { class: S.view === v ? 'on' : '', onclick: () => setView(v) }, ic, lb); }));
-  elFab.style.display = S.view === 'set' ? 'none' : '';
+  elFab.style.display = S.view === 'set' || S.view === 'cli' ? 'none' : '';
   if (S.view === 'cal' || S.view === 'team') {
     const cal = S.view === 'cal', m = parse(S.month);
     const label = cal ? `${m.getFullYear()}년 ${m.getMonth() + 1}월` : `${md(S.week)} – ${md(addDays(S.week, 6))}`;
@@ -953,13 +987,14 @@ async function refresh() {
   if (!S.me) return;
   renderChrome();
   const my = ++seq, view = S.view;
-  const draw = () => ({ cal: viewCal, team: viewTeam, mine: viewMine, set: viewSet })[view]();
+  const base = view === 'set' || view === 'cli', sig = () => view === 'set' ? baseSig() : JSON.stringify(CLIENTS);   // 설정·거래처 탭은 일정이 아니라 기본 자료를 보여 줌
+  const draw = () => ({ cal: viewCal, team: viewTeam, mine: viewMine, set: viewSet, cli: viewCli })[view]();
   let key = null;
   if (view === 'cal') { const [a, b] = monthSpan(); key = a + '~' + b; S.events = cache.cal[key] || []; }
   else if (view === 'team') { key = S.week; S.events = cache.team[key] || []; }
   else if (view === 'mine') S.mine = cache.mine || [];
   firstLoad = view === 'mine' && !cache.mine;
-  const before = view === 'set' ? baseSig() : JSON.stringify(view === 'mine' ? S.mine : S.events);
+  const before = base ? sig() : JSON.stringify(view === 'mine' ? S.mine : S.events);
   draw();                                   // 1) 즉시 표시
   busy(true);
   let fresh = null, failed = false;
@@ -973,9 +1008,9 @@ async function refresh() {
   busy(false);
   if (failed) { if (firstLoad) { firstLoad = false; draw(); } return; }
   if (firstLoad) { firstLoad = false; S.mine = fresh; draw(); return; }
-  if (view === 'mine') S.mine = fresh; else if (view !== 'set') S.events = fresh;
+  if (view === 'mine') S.mine = fresh; else if (!base) S.events = fresh;
   if (view === 'cal') warmMonths();
-  const after = view === 'set' ? baseSig() : JSON.stringify(fresh);
+  const after = base ? sig() : JSON.stringify(fresh);
   if (after !== before) draw();             // 3) 바뀐 게 있을 때만 다시 그림 (입력 중인 칸·스크롤을 건드리지 않게)
 }
 // 첫 화면이 뜬 뒤 다른 탭 내용을 미리 받아 둠 → 처음 넘길 때도 바로 보임
@@ -1090,11 +1125,85 @@ function viewTeam() {
   slideDir = 0;
 }
 
+/* ---------- 거래처 탭: 검색해서 고르면 그 거래처의 정보(주소·명함·사업자등록증)와 일정 ---------- */
+function viewCli() {
+  const box = h('div', { class: 'card list' });
+  const draw = () => {
+    const q = (S.cliQ || '').trim().toLowerCase();
+    const list = CLIENTS.filter(c => q ? (c.name + ' ' + (c.address || '')).toLowerCase().includes(q) : c.active);   // 검색할 때는 숨긴 거래처도 함께 찾음
+    box.replaceChildren(...list.map(c => h('button', { class: 'item', onclick: () => openClient(c.id) },
+      h('span', { style: 'flex:1;min-width:0' }, h('div', { class: 'tt' }, h('i', { class: 'dot c-' + c.color }), c.name, !c.active && h('span', { class: 'badge fill c-gray' }, '숨김')), c.address && h('div', { class: 'ss' }, c.address)))),
+      ...(list.length ? [] : [h('div', { class: 'empty' }, CLIENTS.length ? '찾는 거래처가 없습니다.' : '등록된 거래처가 없습니다.')]));
+  };
+  const search = h('input', { type: 'text', value: S.cliQ || '', placeholder: `거래처 검색 (전체 ${CLIENTS.length}곳)`, 'aria-label': '거래처 검색', oninput: ev => { S.cliQ = ev.target.value; draw(); } });
+  draw(); elMain.replaceChildren(h('div', { style: 'margin:4px 0 10px' }, search), box);
+}
+const tellErr = e => toast(e && e.plain ? e.message : errText(e));
+const plainErr = m => Object.assign(new Error(m), { plain: true });
+// 올리기 전에 사진은 긴 변 1800px JPEG 로 줄임(폰 사진 원본은 너무 큼). PDF 는 그대로, 5MB 까지
+async function prepFile(f) {
+  if (f.type === 'application/pdf') { if (f.size > 5 * 1048576) throw plainErr('PDF는 5MB 이하만 올릴 수 있습니다.'); return { blob: f, ext: 'pdf', mime: 'application/pdf' }; }
+  if (!/^image\//.test(f.type)) throw plainErr('사진이나 PDF만 올릴 수 있습니다.');
+  const src = URL.createObjectURL(f);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(plainErr('사진을 읽지 못했습니다.')); i.src = src; });
+    const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); if (!blob) throw plainErr('사진을 읽지 못했습니다.');
+    return { blob, ext: 'jpg', mime: 'image/jpeg' };
+  } finally { URL.revokeObjectURL(src); }
+}
+// 거래처 상세 위쪽: 주소(지도 열기·고치기), 담당자 명함, 사업자등록증. files 가 null 이면(서버에 아직 없음) 파일 칸은 숨김
+function clientInfo(k, files, again) {
+  const addr = h('div', {});
+  const drawAddr = edit => {
+    const a = k.address || '';
+    if (!edit) return addr.replaceChildren(h('div', { class: 'arow' }, h('div', { class: 'atxt' + (a ? '' : ' none') }, a || '주소 없음'),
+      a && h('a', { class: 'btn ghost sm', href: 'https://map.naver.com/p/search/' + encodeURIComponent(a), target: '_blank', rel: 'noopener' }, '지도'),
+      h('button', { class: 'btn ghost sm', onclick: () => drawAddr(true) }, a ? '수정' : '입력')));
+    const inp = h('input', { type: 'text', maxlength: 200, value: a, placeholder: '주소', 'aria-label': '주소' });
+    const save = async () => { const v = inp.value.trim(); try { await store.setAddress(k.id, v); k.address = v; toast('저장했습니다.'); drawAddr(false); } catch (e) { tellErr(e); } };
+    addr.replaceChildren(inp, h('div', { class: 'btns', style: 'margin-top:8px' }, h('button', { class: 'btn ghost', onclick: () => drawAddr(false) }, '취소'), h('button', { class: 'btn', onclick: save }, '저장'))); inp.focus();
+  };
+  drawAddr(false);
+  const tile = f => h('button', { class: 'ftile' + (f.mime === 'application/pdf' ? ' pdf' : ''), 'aria-label': f.label || '파일 보기', onclick: () => fileView(k, f, again) },
+    f.mime === 'application/pdf' ? 'PDF' : h('img', { src: f.url, alt: '', loading: 'lazy' }), f.label && h('span', {}, f.label));
+  const adder = kind => {
+    const inp = h('input', { type: 'file', accept: kind === 'biz' ? 'image/*,application/pdf' : 'image/*', 'aria-label': (kind === 'biz' ? '사업자등록증' : '명함') + ' 올리기' }), txt = h('b', {}, '+ 추가');
+    inp.addEventListener('change', async () => {
+      const f = inp.files[0]; if (!f) return; txt.textContent = '올리는 중';
+      try { await store.addClientFile(k.id, kind, await prepFile(f)); toast('올렸습니다.'); again(); } catch (e) { txt.textContent = '+ 추가'; inp.value = ''; tellErr(e); }
+    });
+    return h('label', { class: 'ftile add' }, txt, inp);
+  };
+  const sect = (kind, title) => { const fs = files.filter(f => f.kind === kind); return h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, title + (fs.length ? ' ' + fs.length : '')), h('div', { class: 'fgrid' }, fs.map(tile), adder(kind))); };
+  return [h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '주소'), addr), files && sect('card', '담당자 명함'), files && sect('biz', '사업자등록증')];
+}
+// 올린 파일 크게 보기. 명함이면 보면서 주소를 바로 적을 수 있음. 이름 고치기·삭제는 올린 사람과 관리자만
+function fileView(k, f, again) {
+  const mine = f.created_by === S.user.id || S.me.is_admin, pdf = f.mime === 'application/pdf';
+  const label = h('input', { type: 'text', maxlength: 40, value: f.label || '', placeholder: f.kind === 'card' ? '이름 · 직함' : '메모', 'aria-label': f.kind === 'card' ? '이름' : '메모', disabled: !mine });
+  const addr = f.kind === 'card' && h('input', { type: 'text', maxlength: 200, value: k.address || '', placeholder: '거래처 주소', 'aria-label': '거래처 주소', style: 'margin-top:8px' });
+  const save = async () => {
+    const lv = label.value.trim(), av = addr ? addr.value.trim() : (k.address || '');
+    try {
+      if (mine && lv !== (f.label || '')) await store.labelClientFile(f.id, lv);
+      if (av !== (k.address || '')) { await store.setAddress(k.id, av); k.address = av; }
+      toast('저장했습니다.'); again();
+    } catch (e) { tellErr(e); }
+  };
+  const del = async () => { if (!(await ask('이 파일을 삭제하시겠습니까?'))) return; try { await store.delClientFile(f); toast('삭제했습니다.'); again(); } catch (e) { tellErr(e); } };
+  sheetAt('full',
+    h('div', { class: 'dtop' }, h('button', { class: 'btn ghost sm', onclick: again }, '‹ 뒤로'), f.url && h('a', { class: 'btn ghost sm', style: 'margin-left:8px', href: f.url, target: '_blank', rel: 'noopener' }, pdf ? 'PDF 열기' : '원본 열기')),
+    h('div', { class: 'dbody' }, !pdf && h('img', { class: 'fbig', src: f.url, alt: f.label || '' }), h('div', { class: 'dsec' }, label, addr)),
+    h('div', { class: 'btns dfoot' }, mine && h('button', { class: 'btn danger', onclick: del }, '삭제'), h('button', { class: 'btn', onclick: save }, '저장')));
+}
+
 /* ---------- 거래처 상세: 그 거래처의 일정과 배정 인원 ---------- */
 async function openClient(id, back = null) {
   const k = cli(id); if (!k) return;
-  let evs;
-  try { evs = await store.clientEvents(id); } catch (e) { return toast(errText(e)); }
+  let evs, files;
+  try { [evs, files] = await Promise.all([store.clientEvents(id), store.clientFiles(id).catch(() => null)]); } catch (e) { return toast(errText(e)); }
   const t = today(), again = () => openClient(id, back);
   const up = evs.filter(e => e.end_date >= t).sort((a, b) => a.start_date < b.start_date ? -1 : 1), past = evs.filter(e => e.end_date < t);
   const ids = new Set(); up.forEach(e => { if (!cat(e.type).shared) whoOf(e).forEach(u => ids.add(u)); });
@@ -1105,6 +1214,7 @@ async function openClient(id, back = null) {
     h('div', { class: 'dbody kpage' },
       h('div', { class: 'tags' }, h('span', { class: 'badge fill c-' + k.color }, '거래처'), !k.active && h('span', { class: 'badge t-deadline' }, '숨김')),
       h('h2', { class: 'dtitle' }, k.name),
+      clientInfo(k, files, again),
       h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, `예정·진행 중인 일정의 배정 인원 ${ppl.length}명`),
         ppl.length ? h('div', { class: 'dwho' }, ppl.map(q => h('span', { class: 'person' }, q.name, q.title && h('small', {}, q.title)))) : h('div', { class: 'ss' }, '배정된 인원이 없습니다.')),
       h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, `예정·진행 중 일정 ${up.length}건`), up.length ? list(up) : h('div', { class: 'ss' }, '예정된 일정이 없습니다.')),
@@ -1668,7 +1778,7 @@ function openDetail(e, back = null) {   // 일정 상세: 화면 전체로 표�
     h('div', { class: 'dbody' },
       h('div', { class: 'tags' }, h('span', { class: 'badge ' + cc(e.type) }, cat(e.type).label)),
       h('h2', { class: 'dtitle' }, kk && h('span', { class: 'badge kb fill c-' + kk.color }, kk.name), workOf(e)),
-      kk && h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '거래처'), h('button', { class: 'person', onclick: () => openClient(kk.id, () => openDetail(e, back)) }, h('i', { class: 'dot c-' + kk.color }), kk.name, h('small', {}, '일정 모두 보기 ›'))),
+      kk && h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '거래처'), h('button', { class: 'person', onclick: () => openClient(kk.id, () => openDetail(e, back)) }, h('i', { class: 'dot c-' + kk.color }), kk.name, h('small', {}, '거래처 정보 ›'))),
       h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '기간'),
         h('div', { class: 'dbig' }, e.start_date === e.end_date ? md(e.start_date) : `${md(e.start_date)} – ${md(e.end_date)}`)),
       h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, assigned ? `참여 팀원 ${who.length}명` : '담당'),
