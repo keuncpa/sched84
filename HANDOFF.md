@@ -14,7 +14,7 @@
 | 서버 스키마 | `schema.sql` ~ `schema_v16.sql` 전부 운영 적용 (v16 은 2026-12-14) |
 | Edge Function | `notify` (배정 알림 + 가입 신청 알림) 배포됨 |
 | 엑셀 연동 | **운영 중** (2026-12-14 NAS 설치). 연동 켜짐, 시범 모드 꺼짐, NAS 가 5분마다 엑셀을 읽어 반영 |
-| 엑셀 연동 알림 | DB(`schema_v16.sql`)만 운영 적용. **`notify` 재배포와 NAS `main.py` 교체가 남음** — 아래 2번 참고 |
+| 엑셀 연동 알림 | DB(`schema_v16.sql`)와 `notify` 운영 적용. **NAS `main.py` 교체와 실제 폰 확인이 남음** — 아래 2번 참고 |
 | 읽기 사전 | 운영 DB `xl_state.dict` 에 등록 (거래처 100곳). 설치 날 관리자가 정한 확인 필요 2종이 `dict.exact` 에 추가됨 |
 
 다음 앱 배포 버전: `<배포일>.<그날 n번째>.<git rev-list --count HEAD + 1>`, 캐시 이름은 `sched84-v55`.
@@ -34,7 +34,7 @@
 엑셀 반영으로 내 일정이 추가·변경되면 한 사람에게 한 통("내 일정 n건이 추가·변경되었습니다"). 지난 일정은 알리지 않음. 앱 배포는 없음.
 
 1. ~~Supabase SQL 편집기에서 `schema_v16.sql` 실행~~ — 12/14 끝. 적용 뒤에도 예전 NAS 프로그램이 정상 통신하는 것 확인
-2. Edge Function `notify` 를 새 `server/notify.ts` 로 다시 배포
+2. ~~Edge Function `notify` 를 새 `server/notify.ts` 로 다시 배포~~ — 12/14 끝. 틀린 연결 키 거절(403)과 기존 배정 알림 경로 응답 확인. 대시보드에는 파일 맨 위 주석 12줄을 뺀 본문만 올림(이전 배포와 같은 방식)
 3. NAS 담당자 home 의 `sched84-nas/main.py` 를 새 파일로 교체 (작업 스케줄러는 그대로)
 4. 엑셀 한 칸을 바꿔 실제 폰에 알림이 오는지 확인 — 로컬에서는 DB 쪽(`dev/tests/t_v16_notify.mjs`)과 NAS 프로그램의 호출만 확인했고, 실제 발송은 못 봄
 
