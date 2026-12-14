@@ -12,6 +12,7 @@ def sql(q, role=None, sub=None):
     return [l for l in r.stdout.split('\n') if l and l not in ('SET',)]
 class TestApi:
     def __init__(self, token): self.token = token
+    def notify(self): return dict(people=len(self.rpc('xl_notify_take')), devices=0, sent=0)   # 실제 발송은 하지 않음
     def rpc(self, name, **args):
         a = dict(args, p_token=self.token)
         parts = ', '.join("%s => $j$%s$j$%s" % (k, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False), '' if isinstance(v, str) else '::jsonb') for k, v in a.items())

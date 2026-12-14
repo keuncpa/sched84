@@ -3,7 +3,7 @@
 실제 NAS·운영 서버 없이 `nas/` 프로그램을 끝까지 돌려 보는 도구입니다.
 
 준비물
-- 로컬 Postgres 16: `dev/tests/mock_auth.sql` → `schema.sql` → `schema_v2.sql` … `schema_v15.sql` 순서로 적용 (스크립트는 포트 5544, 소켓 `/tmp`, DB 이름 `t3` 를 가정. 다르면 `harness.py` 의 `PSQL` 을 고침)
+- 로컬 Postgres 16: `dev/tests/mock_auth.sql` → `schema.sql` → `schema_v2.sql` … `schema_v16.sql` 순서로 적용 (스크립트는 포트 5544, 소켓 `/tmp`, DB 이름 `t3` 를 가정. 다르면 `harness.py` 의 `PSQL` 을 고침)
 - 일정표 엑셀 사본과 읽기 사전(`dict.json`) — 이름이 들어 있어 저장소에는 없습니다. 비공개 폴더에서 `/tmp/xlt/folder/`, `/tmp/xlt/dict.json` 으로 복사
 - 관리자 프로필 1명 이상, `xl_state.dict` 에 사전 넣기, `xl_token_new()` 로 만든 키를 `/tmp/xlt/token` 에 저장
 

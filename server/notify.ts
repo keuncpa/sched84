@@ -173,6 +173,29 @@ async function handler(req) {
     return json({ sent, failed: results.length - sent, devices: subs.length });
   }
 
+  // 엑셀 연동 알림: NAS 프로그램이 연결 키로 호출. 누구에게 몇 건인지는 DB(xl_notify_take)가 정하고, 한 사람에게 한 통만 보냄
+  if (input.kind === "xl") {
+    const token = typeof input.token === "string" ? input.token : "";
+    const t = await rpc("xl_notify_take", { p_token: token }, authorization);
+    if (!t.ok) return json({ error: "not allowed" }, 403);
+    const people = await t.json();
+    const stamp = Date.now();
+    const jobs = [];
+    for (const u of people) {
+      const parts = [];
+      if (u.a) parts.push(`추가 ${u.a}`);
+      if (u.u) parts.push(`변경 ${u.u}`);
+      if (u.d) parts.push(`삭제 ${u.d}`);
+      const payload = JSON.stringify({ title: `내 일정 ${u.a + u.u + u.d}건이 추가·변경되었습니다`, body: parts.join(" · "), url: APP_URL, tag: "xl-" + stamp });
+      for (const s of u.subs) jobs.push(sendPush(s, payload).then((r) => ({ ...r, endpoint: s.endpoint })).catch((e) => { console.log("push error", String(e)); return { status: 0, detail: "", endpoint: s.endpoint }; }));
+    }
+    const results = await Promise.all(jobs);
+    const gone = results.filter((r) => r.status === 404 || r.status === 410).map((r) => r.endpoint);
+    if (gone.length) await rpc("xl_notify_prune", { p_token: token, p_endpoints: gone }, authorization).catch(() => {});
+    const sent = results.filter((r) => r.status >= 200 && r.status < 300).length;
+    return json({ people: people.length, sent, failed: results.length - sent, devices: results.length });
+  }
+
   const users = Array.isArray(input.user_ids) ? input.user_ids.filter((u) => UUID.test(u)).slice(0, 100) : [];
   const kind = input.kind === "update" ? "update" : "assign";
   if (!UUID.test(input.event_id || "") || !users.length) return json({ error: "bad request" }, 400);

@@ -19,7 +19,7 @@ def log(msg):
 
 
 class Api:
-    """앱 서버(Supabase)의 엑셀 연동 함수 3개만 부른다. 연결 키(token)는 관리자가 앱에서 만든 것."""
+    """앱 서버(Supabase)의 엑셀 연동 함수와 알림 보내기만 부른다. 연결 키(token)는 관리자가 앱에서 만든 것."""
 
     def __init__(self, cfg):
         self.url = cfg['url'].rstrip('/'); self.key = cfg['publishable_key']; self.token = cfg['token']
@@ -27,8 +27,15 @@ class Api:
         self.ctx = ssl.create_default_context(cafile=ca if os.path.exists(ca) else None)
 
     def rpc(self, name, **args):
-        body = json.dumps(dict(args, p_token=self.token)).encode('utf-8')
-        req = urllib.request.Request(self.url + '/rest/v1/rpc/' + name, data=body, method='POST',
+        return self.post('/rest/v1/rpc/' + name, dict(args, p_token=self.token))
+
+    def notify(self):
+        """엑셀 반영으로 일정이 추가·변경된 사람들에게 알림 (누구에게 몇 건인지는 서버가 정함)"""
+        return self.post('/functions/v1/notify', {'kind': 'xl', 'token': self.token})
+
+    def post(self, path, args):
+        body = json.dumps(args).encode('utf-8')
+        req = urllib.request.Request(self.url + path, data=body, method='POST',
                                      headers={'apikey': self.key, 'Authorization': 'Bearer ' + self.key, 'Content-Type': 'application/json'})
         try:
             with urllib.request.urlopen(req, timeout=60, context=self.ctx) as r:
@@ -57,6 +64,15 @@ def find_files(folder):
     return out[:3], conflicts
 
 
+def send_notify(api):
+    """알림은 덤이다. 실패해도 반영은 그대로 두고 기록만 남긴다(안 나간 알림은 다음 5분 주기에 다시 시도)."""
+    try:
+        r = api.notify()
+        return '알림 %d명(기기 %d대 중 %d대 성공)' % (r.get('people', 0), r.get('devices', 0), r.get('sent', 0))
+    except Exception as e:
+        return '알림 실패: %s' % e
+
+
 def run(cfg, api, state, now=None):
     from reader import read_cells
     from rules import Rules
@@ -69,6 +85,8 @@ def run(cfg, api, state, now=None):
     if cands:
         info.update(file=os.path.basename(cands[0][0]), file_mtime=iso(cands[0][1]))
     s = api.rpc('xl_ping', p_info=info)
+    if s.get('notify'):                                # 관리자가 승인해 반영한 건, 지난번에 못 보낸 알림
+        log(send_notify(api))
     if not cands:
         if state.get('nofile') != 1:
             api.rpc('xl_push', p={'error': '일정표 폴더에서 엑셀 파일을 찾지 못했습니다: ' + cfg['folder']}); state['nofile'] = 1
@@ -115,7 +133,8 @@ def run(cfg, api, state, now=None):
     summary = dict(st, cells=len(cells), review=len(rv), plan=len(plan), existing=len(existing), sheets=sorted('%d.%02d' % m for m in months), range_from=str(rf), skipped_files=skipped)
     out = api.rpc('xl_push', p=dict(file=fname, file_mtime=iso(found[1]), ops=ops, reviews=list(rv.values()), summary=summary))
     state['file'] = fsig; state['dict_ver'] = s['dict_ver']
-    return '%s [%s]: 추가 %d, 수정 %d, 삭제 %d, 확인 필요 %d종 (기록 %s)' % (out['status'], fname, st['add'], st['upd'], st['dele'], len(rv), out.get('log'))
+    note = ' · ' + send_notify(api) if out.get('notify') else ''
+    return '%s [%s]: 추가 %d, 수정 %d, 삭제 %d, 확인 필요 %d종 (기록 %s)%s' % (out['status'], fname, st['add'], st['upd'], st['dele'], len(rv), out.get('log'), note)
 
 
 def check(cfg):
