@@ -326,7 +326,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-14.7.74';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-14.8.75';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1665,6 +1665,7 @@ function openClientMenu(c) {
   sheetAt('mid', h('h3', {}, h('i', { class: 'dot c-' + c.color }), c.name),
     h('div', { class: 'mmenu' },
       c.active && h('button', { class: 'btn', onclick: () => openForm({ client_id: c.id, start_date: today() }) }, '일정 등록'),
+      h('button', { class: 'btn ghost', onclick: () => openClient(c.id) }, '거래처 정보'),
       h('button', { class: 'btn ghost', onclick: () => openClientEdit(c) }, '거래처 수정')),
     h('div', { class: 'btns' }, h('button', { class: 'btn ghost', onclick: closeSheet }, '닫기')));
 }
