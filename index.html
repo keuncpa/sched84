@@ -210,6 +210,10 @@ header.busy::after{height:2px;background:var(--brand)}
 main{padding:10px 16px 96px}
 h2{font-size:13px;font-weight:400;color:var(--sub);margin:22px 14px 7px}
 .card{border:0;border-radius:12px}
+h2.sec{margin:8px 0 0}h2.sec+*{margin-top:6px}.shut{display:none!important}
+.sech{display:flex;align-items:center;width:100%;padding:14px;background:var(--card);border:0;border-radius:12px;font:inherit;font-size:15.5px;font-weight:500;color:var(--text);text-align:left}
+.sech .chev{flex:none;margin:-3px 4px 0 auto;width:8px;height:8px;border-right:1.5px solid var(--sub);border-bottom:1.5px solid var(--sub);transform:rotate(45deg)}.sech.on .chev{transform:rotate(-135deg);margin-top:4px}
+.sech .ndot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--danger,#c0392b);margin-left:7px}.sech:active{opacity:.6}
 /* 달력: 가장자리까지 흰 판, 가로 실선만, 오늘은 빨간 동그라미 */
 .filters{margin:-10px -16px 0;padding:10px 16px;background:var(--card);gap:7px}
 .fchip{border:0;background:none;box-shadow:inset 0 0 0 .5px var(--line);color:var(--sub);padding:6px 12px}
@@ -311,7 +315,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-14.3.69';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-14.4.70';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1115,6 +1119,15 @@ function viewMine() {
 }
 
 /* ---------- 설정 ---------- */
+// 설정 화면의 묶음: 제목을 누르면 접었다 폄. 펼쳐 둔 것은 기기에 기억. 처리할 것이 있으면(승인 대기 등) 빨간 점 + 처음엔 펼쳐 둠
+let setOpen = {}; try { setOpen = JSON.parse(localStorage.getItem('sched84-set-open')) || {}; } catch (e) { /* 무시 */ }
+function sec(key, title, body, attn) {
+  let open = key in setOpen ? !!setOpen[key] : !!attn;
+  const paint = () => { btn.classList.toggle('on', open); btn.setAttribute('aria-expanded', String(open)); body.classList.toggle('shut', !open); };
+  const btn = h('button', { class: 'sech', onclick: () => { open = !open; setOpen[key] = open; try { localStorage.setItem('sched84-set-open', JSON.stringify(setOpen)); } catch (e) { /* 무시 */ } paint(); } },
+    h('span', {}, title), attn && h('i', { class: 'ndot' }), h('i', { class: 'chev' }));
+  paint(); return [h('h2', { class: 'sec' }, btn), body];
+}
 function viewSet() {
   const name = h('input', { type: 'text', maxlength: 30, value: S.me.name }), title = h('input', { type: 'text', maxlength: 20, value: S.me.title || '', placeholder: '예: 시니어' });
   const save = async () => { if (!name.value.trim()) return toast('이름을 입력해 주세요.'); try { await store.saveProfile(S.user.id, { name: name.value.trim(), title: title.value.trim() }); toast('저장했습니다.'); refresh(); } catch (e) { toast(errText(e)); } };
@@ -1182,19 +1195,19 @@ function viewSet() {
   const actives = S.profiles.filter(p => !p.left_at).sort(byName), lefts = S.profiles.filter(p => p.left_at && !p.hidden).sort((a, b) => (a.left_at < b.left_at ? 1 : -1));   // 최근 퇴사자가 위로
   const members = actives.map(row);
   elMain.replaceChildren(...[
-    h('h2', {}, '내 정보'), h('div', { class: 'card pad' }, h('div', { class: 'row2' }, h('div', {}, h('label', {}, '이름'), name), h('div', {}, h('label', {}, '직급'), title)), h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: save }, '저장'))),
-    h('h2', {}, '화면 모드'), themeCard(),
-    h('h2', {}, '엑셀로 내려받기'), exportCard(),
-    h('h2', {}, '일정 삭제'), delAskCard(),
-    h('h2', {}, `구성원 (${actives.length}명)`), h('div', { class: 'card list', id: 'members' }, members),
-    S.me.is_admin && h('h2', {}, `거래처 관리 (관리자) · ${CLIENTS.length}곳`), S.me.is_admin && clientCard(),
-    S.me.is_admin && h('h2', {}, '일정 유형 관리 (관리자)'), S.me.is_admin && catCard(),
-    S.me.is_admin && S.xl && h('h2', {}, '엑셀 연동 (관리자)'), S.me.is_admin && S.xl && xlCard(),
-    !DEMO && h('h2', {}, '배정 알림'), !DEMO && pushCard(),
-    S.me.is_admin && (S.trash || []).length > 0 && h('h2', {}, `휴지통 · ${S.trash.length}건 (30일 보관)`), S.me.is_admin && (S.trash || []).length > 0 && trashCard(),
-    lefts.length > 0 && h('h2', {}, `퇴사자 (${lefts.length}명)`), lefts.length > 0 && h('div', { class: 'card' }, h('div', { class: 'kbox', id: 'leftbox', style: 'border-top:0' }, lefts.map(row))),
-    h('h2', {}, '폰 홈 화면에 앱으로 추가'), h('div', { class: 'card pad help' },
-      h('div', {}, '아이폰: Safari로 접속 → 아래 공유 버튼 → "홈 화면에 추가"'), h('div', {}, '안드로이드: Chrome으로 접속 → 오른쪽 위 ⋮ 메뉴 → "홈 화면에 추가" 또는 "앱 설치"')),
+    ...sec('me', '내 정보', h('div', { class: 'card pad' }, h('div', { class: 'row2' }, h('div', {}, h('label', {}, '이름'), name), h('div', {}, h('label', {}, '직급'), title)), h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: save }, '저장')))),
+    ...sec('theme', '화면 모드', themeCard()),
+    ...sec('export', '엑셀로 내려받기', exportCard()),
+    ...sec('del', '일정 삭제', delAskCard()),
+    ...sec('members', `구성원 (${actives.length}명)`, h('div', { class: 'card list', id: 'members' }, members), S.me.is_admin && actives.some(p => !p.approved && !p.pending)),
+    ...(S.me.is_admin ? sec('clients', `거래처 관리 (관리자) · ${CLIENTS.length}곳`, clientCard()) : []),
+    ...(S.me.is_admin ? sec('cats', '일정 유형 관리 (관리자)', catCard()) : []),
+    ...(S.me.is_admin && S.xl ? sec('xl', '엑셀 연동 (관리자)', xlCard(), S.xl.reviews.length > 0 || S.xl.logs.some(l => l.status === 'held')) : []),
+    ...(!DEMO ? sec('push', '배정 알림', pushCard()) : []),
+    ...(S.me.is_admin && (S.trash || []).length > 0 ? sec('trash', `휴지통 · ${S.trash.length}건 (30일 보관)`, trashCard()) : []),
+    ...(lefts.length > 0 ? sec('lefts', `퇴사자 (${lefts.length}명)`, h('div', { class: 'card' }, h('div', { class: 'kbox', id: 'leftbox', style: 'border-top:0' }, lefts.map(row)))) : []),
+    ...sec('home', '폰 홈 화면에 앱으로 추가', h('div', { class: 'card pad help' },
+      h('div', {}, '아이폰: Safari로 접속 → 아래 공유 버튼 → "홈 화면에 추가"'), h('div', {}, '안드로이드: Chrome으로 접속 → 오른쪽 위 ⋮ 메뉴 → "홈 화면에 추가" 또는 "앱 설치"'))),
     h('div', { class: 'btns', style: 'margin:18px 2px' }, h('button', { class: 'btn ghost', onclick: logout }, DEMO ? '데모 데이터 초기화' : '로그아웃')),
     h('p', { class: 'help', style: 'text-align:center' }, '앱 버전 ' + APP_VERSION)].filter(Boolean));
 }
