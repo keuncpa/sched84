@@ -310,7 +310,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-08.1.60';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-14.1.67';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1182,16 +1182,16 @@ function viewSet() {
   const members = actives.map(row);
   elMain.replaceChildren(...[
     h('h2', {}, '내 정보'), h('div', { class: 'card pad' }, h('div', { class: 'row2' }, h('div', {}, h('label', {}, '이름'), name), h('div', {}, h('label', {}, '직급'), title)), h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: save }, '저장'))),
-    S.me.is_admin && (S.trash || []).length > 0 && h('h2', {}, `휴지통 · ${S.trash.length}건 (30일 보관)`), S.me.is_admin && (S.trash || []).length > 0 && trashCard(),
     h('h2', {}, '화면 모드'), themeCard(),
     h('h2', {}, '엑셀로 내려받기'), exportCard(),
     h('h2', {}, '일정 삭제'), delAskCard(),
     h('h2', {}, `구성원 (${actives.length}명)`), h('div', { class: 'card list', id: 'members' }, members),
     lefts.length > 0 && h('h2', {}, `퇴사자 (${lefts.length}명)`), lefts.length > 0 && h('div', { class: 'card' }, h('div', { class: 'kbox', id: 'leftbox', style: 'border-top:0' }, lefts.map(row))),
-    S.me.is_admin && S.xl && h('h2', {}, '엑셀 연동 (관리자)'), S.me.is_admin && S.xl && xlCard(),
     S.me.is_admin && h('h2', {}, `거래처 관리 (관리자) · ${CLIENTS.length}곳`), S.me.is_admin && clientCard(),
     S.me.is_admin && h('h2', {}, '일정 유형 관리 (관리자)'), S.me.is_admin && catCard(),
+    S.me.is_admin && S.xl && h('h2', {}, '엑셀 연동 (관리자)'), S.me.is_admin && S.xl && xlCard(),
     !DEMO && h('h2', {}, '배정 알림'), !DEMO && pushCard(),
+    S.me.is_admin && (S.trash || []).length > 0 && h('h2', {}, `휴지통 · ${S.trash.length}건 (30일 보관)`), S.me.is_admin && (S.trash || []).length > 0 && trashCard(),
     h('h2', {}, '폰 홈 화면에 앱으로 추가'), h('div', { class: 'card pad help' },
       h('div', {}, '아이폰: Safari로 접속 → 아래 공유 버튼 → "홈 화면에 추가"'), h('div', {}, '안드로이드: Chrome으로 접속 → 오른쪽 위 ⋮ 메뉴 → "홈 화면에 추가" 또는 "앱 설치"')),
     h('div', { class: 'btns', style: 'margin:18px 2px' }, h('button', { class: 'btn ghost', onclick: logout }, DEMO ? '데모 데이터 초기화' : '로그아웃')),
