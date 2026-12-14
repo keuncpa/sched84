@@ -212,10 +212,16 @@ h2{font-size:13px;font-weight:400;color:var(--sub);margin:22px 14px 7px}
 .card{border:0;border-radius:12px}
 h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-color:transparent}h2.sec+*{margin:0 0 12px}.shut{display:none!important}
 .arow{display:flex;align-items:center;gap:8px}.atxt{flex:1;min-width:0;font-size:15.5px;line-height:1.4;word-break:keep-all}.atxt.none{color:var(--sub)}.arow .btn{flex:none;text-decoration:none}
-.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
-.ftile{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1.6;width:100%;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--fillc);color:var(--sub);font:inherit;font-size:13.5px;font-weight:600}
-.ftile img{width:100%;height:100%;object-fit:cover;display:block}.ftile span{position:absolute;left:0;right:0;bottom:0;padding:3px 7px;font-size:11.5px;font-weight:500;color:#fff;background:rgba(0,0,0,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
-.ftile.add{cursor:pointer;font-weight:500;margin:0}.ftile.add b{font-weight:500}.ftile.add input{position:absolute;width:1px;height:1px;opacity:0}.fbig{display:block;max-width:100%;max-height:62vh;margin:0 auto;border-radius:10px}
+.fgrid{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -14px;padding:0 14px 2px;scrollbar-width:none}.fgrid::-webkit-scrollbar{display:none}
+.ftile{position:relative;display:flex;align-items:center;justify-content:center;flex:none;height:76px;aspect-ratio:1.6;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--fillc);color:var(--sub);font:inherit;font-size:13.5px;font-weight:600}
+.ftile img{width:100%;height:100%;object-fit:contain;display:block}.ftile span{position:absolute;left:0;right:0;bottom:0;padding:3px 7px;font-size:11.5px;font-weight:500;color:#fff;background:rgba(0,0,0,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.ftile.add{cursor:pointer;font-weight:500;margin:0}.ftile.add b{font-weight:500}.ftile.add input{position:absolute;width:1px;height:1px;opacity:0}.fgrid.biz .ftile{height:112px;aspect-ratio:.72}.fbig{display:block;max-width:100%;max-height:72vh;margin:0 auto;border-radius:10px}
+.crop{position:fixed;inset:0;z-index:15;background:#111;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+.cstage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin-bottom:14px}.cwrap{position:relative;overflow:hidden;flex:none;touch-action:none}.cwrap canvas{display:block}
+.cbox{position:absolute;box-sizing:border-box;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.6);cursor:move;touch-action:none}
+.cbox i{position:absolute;width:34px;height:34px;touch-action:none}.cbox i::after{content:'';position:absolute;inset:11px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.cbox .tl{left:-11px;top:-11px;cursor:nwse-resize}.cbox .tr{right:-11px;top:-11px;cursor:nesw-resize}.cbox .bl{left:-11px;bottom:-11px;cursor:nesw-resize}.cbox .br{right:-11px;bottom:-11px;cursor:nwse-resize}
+.crop .btn.ghost{background:rgba(255,255,255,.16);color:#fff}
 .sech{display:flex;align-items:center;width:100%;padding:15px 6px;background:none;border:0;font:inherit;font-size:16px;font-weight:600;color:var(--text);text-align:left}
 .sech .chev{flex:none;margin:-3px 4px 0 auto;width:8px;height:8px;border-right:1.5px solid var(--sub);border-bottom:1.5px solid var(--sub);transform:rotate(45deg)}.sech.on .chev{transform:rotate(-135deg);margin-top:4px}
 .sech .ndot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--danger,#c0392b);margin-left:7px}.sech:active{opacity:.6}
@@ -320,7 +326,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-14.6.73';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-14.7.74';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1140,18 +1146,57 @@ function viewCli() {
 }
 const tellErr = e => toast(e && e.plain ? e.message : errText(e));
 const plainErr = m => Object.assign(new Error(m), { plain: true });
-// 올리기 전에 사진은 긴 변 1800px JPEG 로 줄임(폰 사진 원본은 너무 큼). PDF 는 그대로, 5MB 까지
+// 올리기 전에: 사진은 자르기 화면에서 모양을 맞춘 뒤 긴 변 1800px JPEG 로 줄임(폰 사진 원본은 너무 큼). PDF 는 그대로, 5MB 까지. 취소하면 null
 async function prepFile(f) {
   if (f.type === 'application/pdf') { if (f.size > 5 * 1048576) throw plainErr('PDF는 5MB 이하만 올릴 수 있습니다.'); return { blob: f, ext: 'pdf', mime: 'application/pdf' }; }
   if (!/^image\//.test(f.type)) throw plainErr('사진이나 PDF만 올릴 수 있습니다.');
   const src = URL.createObjectURL(f);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(plainErr('사진을 읽지 못했습니다.')); i.src = src; });
-    const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); if (!blob) throw plainErr('사진을 읽지 못했습니다.');
+    const c = await cropImage(img); if (!c) return null;
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88)); if (!blob) throw plainErr('사진을 읽지 못했습니다.');
     return { blob, ext: 'jpg', mime: 'image/jpeg' };
   } finally { URL.revokeObjectURL(src); }
+}
+// 자르기 화면: 네 모서리를 끌어 크기·모양을 맞추고, 안쪽을 끌어 옮김. [회전]은 90도씩. 끝나면 잘라 낸 canvas, 취소하면 null
+function cropImage(img) {
+  return new Promise(done => {
+    const work = document.createElement('canvas'), view = h('canvas', {}), box = h('div', { class: 'cbox' }, ['tl', 'tr', 'bl', 'br'].map(k => h('i', { class: k, 'data-k': k })));
+    const wrap = h('div', { class: 'cwrap' }, view, box), stage = h('div', { class: 'cstage' }, wrap);
+    let rot = 0, b = { x: 0, y: 0, w: 1, h: 1 };
+    const place = () => { box.style.left = b.x * 100 + '%'; box.style.top = b.y * 100 + '%'; box.style.width = b.w * 100 + '%'; box.style.height = b.h * 100 + '%'; };
+    const paint = () => {   // 돌린 원본을 work 에 그리고(긴 변 2400 까지), 화면에는 자리에 맞게 줄여 보여 줌
+      const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * k), hh = Math.round(img.naturalHeight * k), side = rot % 2 === 1;
+      work.width = side ? hh : w; work.height = side ? w : hh;
+      const g = work.getContext('2d'); g.translate(work.width / 2, work.height / 2); g.rotate(rot * Math.PI / 2); g.drawImage(img, -w / 2, -hh / 2, w, hh);
+      const s = Math.min(stage.clientWidth / work.width, stage.clientHeight / work.height, 1), dw = Math.max(1, Math.round(work.width * s)), dh = Math.max(1, Math.round(work.height * s));
+      view.width = dw; view.height = dh; wrap.style.width = dw + 'px'; wrap.style.height = dh + 'px'; view.getContext('2d').drawImage(work, 0, 0, dw, dh);
+      b = { x: 0, y: 0, w: 1, h: 1 }; place();
+    };
+    let drag = null;
+    box.addEventListener('pointerdown', e => { e.preventDefault(); box.setPointerCapture(e.pointerId); drag = { k: e.target.dataset.k || 'move', x: e.clientX, y: e.clientY, b: { ...b } }; });
+    box.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const r = wrap.getBoundingClientRect(), dx = (e.clientX - drag.x) / r.width, dy = (e.clientY - drag.y) / r.height, o = drag.b, m = .08, cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
+      if (drag.k === 'move') { const nx = cl(o.x + dx, 0, 1 - o.w), ny = cl(o.y + dy, 0, 1 - o.h); x0 = nx; y0 = ny; x1 = nx + o.w; y1 = ny + o.h; }
+      else {
+        if (drag.k[1] === 'l') x0 = cl(o.x + dx, 0, x1 - m); else x1 = cl(x1 + dx, x0 + m, 1);
+        if (drag.k[0] === 't') y0 = cl(o.y + dy, 0, y1 - m); else y1 = cl(y1 + dy, y0 + m, 1);
+      }
+      b = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; place();
+    });
+    const end = () => { drag = null; }; box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    const finish = v => { ov.remove(); done(v); };
+    const cut = () => {
+      const sw = Math.max(1, Math.round(b.w * work.width)), sh = Math.max(1, Math.round(b.h * work.height)), k = Math.min(1, 1800 / Math.max(sw, sh)), out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(sw * k)); out.height = Math.max(1, Math.round(sh * k));
+      out.getContext('2d').drawImage(work, Math.round(b.x * work.width), Math.round(b.y * work.height), sw, sh, 0, 0, out.width, out.height); finish(out);
+    };
+    const ov = h('div', { class: 'crop', role: 'dialog', 'aria-modal': 'true', 'aria-label': '사진 자르기' }, stage,
+      h('div', { class: 'btns' }, h('button', { class: 'btn ghost', onclick: () => finish(null) }, '취소'), h('button', { class: 'btn ghost', onclick: () => { rot = (rot + 1) % 4; paint(); } }, '회전'), h('button', { class: 'btn', onclick: cut }, '올리기')));
+    document.body.append(ov); paint();
+  });
 }
 // 거래처 상세 위쪽: 주소(지도 열기·고치기), 담당자 명함, 사업자등록증. files 가 null 이면(서버에 아직 없음) 파일 칸은 숨김
 function clientInfo(k, files, again) {
@@ -1166,48 +1211,37 @@ function clientInfo(k, files, again) {
     addr.replaceChildren(inp, h('div', { class: 'btns', style: 'margin-top:8px' }, h('button', { class: 'btn ghost', onclick: () => drawAddr(false) }, '취소'), h('button', { class: 'btn', onclick: save }, '저장'))); inp.focus();
   };
   drawAddr(false);
-  const tile = f => h('button', { class: 'ftile' + (f.mime === 'application/pdf' ? ' pdf' : ''), 'aria-label': f.label || '파일 보기', onclick: () => fileView(k, f, again) },
-    f.mime === 'application/pdf' ? 'PDF' : h('img', { src: f.url, alt: '', loading: 'lazy' }), f.label && h('span', {}, f.label));
+  const tile = f => h('button', { class: 'ftile' + (f.mime === 'application/pdf' ? ' pdf' : ''), 'aria-label': '파일 보기', onclick: () => fileView(k, f, again) },
+    f.mime === 'application/pdf' ? 'PDF' : h('img', { src: f.url, alt: '', loading: 'lazy' }));
   const adder = kind => {
     const inp = h('input', { type: 'file', accept: kind === 'biz' ? 'image/*,application/pdf' : 'image/*', 'aria-label': (kind === 'biz' ? '사업자등록증' : '명함') + ' 올리기' }), txt = h('b', {}, '+ 추가');
     inp.addEventListener('change', async () => {
-      const f = inp.files[0]; if (!f) return; txt.textContent = '올리는 중';
-      try { await store.addClientFile(k.id, kind, await prepFile(f)); toast('올렸습니다.'); again(); } catch (e) { txt.textContent = '+ 추가'; inp.value = ''; tellErr(e); }
+      const f = inp.files[0]; if (!f) return;
+      try { const up = await prepFile(f); if (!up) { txt.textContent = '+ 추가'; inp.value = ''; return; } txt.textContent = '올리는 중'; await store.addClientFile(k.id, kind, up); toast('올렸습니다.'); again(); } catch (e) { txt.textContent = '+ 추가'; inp.value = ''; tellErr(e); }
     });
     return h('label', { class: 'ftile add' }, txt, inp);
   };
-  const sect = (kind, title) => { const fs = files.filter(f => f.kind === kind); return h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, title + (fs.length ? ' ' + fs.length : '')), h('div', { class: 'fgrid' }, fs.map(tile), adder(kind))); };
+  // 파일이 많아도 화면이 길어지지 않게 한 줄로 두고 옆으로 넘겨 봄. 추가 칸은 늘 맨 앞
+  const sect = (kind, title) => { const fs = files.filter(f => f.kind === kind); return h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, title + (fs.length ? ' ' + fs.length : '')), h('div', { class: 'fgrid ' + kind }, adder(kind), fs.map(tile))); };
   return [h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '주소'), addr), files && sect('card', '담당자 명함'), files && sect('biz', '사업자등록증')];
 }
-// 올린 파일 크게 보기. 명함이면 보면서 주소를 바로 적을 수 있음. 이름 고치기·삭제는 올린 사람과 관리자만
+// 올린 파일 크게 보기. 삭제는 올린 사람과 관리자만
 function fileView(k, f, again) {
   const mine = f.created_by === S.user.id || S.me.is_admin, pdf = f.mime === 'application/pdf';
-  const label = h('input', { type: 'text', maxlength: 40, value: f.label || '', placeholder: f.kind === 'card' ? '이름 · 직함' : '메모', 'aria-label': f.kind === 'card' ? '이름' : '메모', disabled: !mine });
-  const addr = f.kind === 'card' && h('input', { type: 'text', maxlength: 200, value: k.address || '', placeholder: '거래처 주소', 'aria-label': '거래처 주소', style: 'margin-top:8px' });
-  const save = async () => {
-    const lv = label.value.trim(), av = addr ? addr.value.trim() : (k.address || '');
-    try {
-      if (mine && lv !== (f.label || '')) await store.labelClientFile(f.id, lv);
-      if (av !== (k.address || '')) { await store.setAddress(k.id, av); k.address = av; }
-      toast('저장했습니다.'); again();
-    } catch (e) { tellErr(e); }
-  };
   const del = async () => { if (!(await ask('이 파일을 삭제하시겠습니까?'))) return; try { await store.delClientFile(f); toast('삭제했습니다.'); again(); } catch (e) { tellErr(e); } };
   sheetAt('full',
     h('div', { class: 'dtop' }, h('button', { class: 'btn ghost sm', onclick: again }, '‹ 뒤로'), f.url && h('a', { class: 'btn ghost sm', style: 'margin-left:8px', href: f.url, target: '_blank', rel: 'noopener' }, pdf ? 'PDF 열기' : '원본 열기')),
-    h('div', { class: 'dbody' }, !pdf && h('img', { class: 'fbig', src: f.url, alt: f.label || '' }), h('div', { class: 'dsec' }, label, addr)),
-    h('div', { class: 'btns dfoot' }, mine && h('button', { class: 'btn danger', onclick: del }, '삭제'), h('button', { class: 'btn', onclick: save }, '저장')));
+    h('div', { class: 'dbody' }, pdf ? h('div', { class: 'empty' }, 'PDF 파일') : h('img', { class: 'fbig', src: f.url, alt: '' })),
+    mine && h('div', { class: 'btns dfoot' }, h('button', { class: 'btn danger', onclick: del }, '삭제')));
 }
 
-/* ---------- 거래처 상세: 그 거래처의 일정과 배정 인원 ---------- */
+/* ---------- 거래처 상세: 그 거래처의 정보와 일정 ---------- */
 async function openClient(id, back = null) {
   const k = cli(id); if (!k) return;
   let evs, files;
   try { [evs, files] = await Promise.all([store.clientEvents(id), store.clientFiles(id).catch(() => null)]); } catch (e) { return toast(errText(e)); }
   const t = today(), again = () => openClient(id, back);
   const up = evs.filter(e => e.end_date >= t).sort((a, b) => a.start_date < b.start_date ? -1 : 1), past = evs.filter(e => e.end_date < t);
-  const ids = new Set(); up.forEach(e => { if (!cat(e.type).shared) whoOf(e).forEach(u => ids.add(u)); });
-  const ppl = [...ids].map(u => S.pmap[u] || { name: '?', title: '' }).sort(bySeniority);
   const list = arr => h('div', { class: 'card list', style: 'margin-top:4px' }, arr.map(e => eventItem(e, true, again)));
   sheetAt('full',
     h('div', { class: 'dtop' }, h('button', { class: 'btn ghost sm', onclick: back || closeSheet }, back ? '‹ 뒤로' : '‹ 닫기')),
@@ -1215,8 +1249,6 @@ async function openClient(id, back = null) {
       h('div', { class: 'tags' }, h('span', { class: 'badge fill c-' + k.color }, '거래처'), !k.active && h('span', { class: 'badge t-deadline' }, '숨김')),
       h('h2', { class: 'dtitle' }, k.name),
       clientInfo(k, files, again),
-      h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, `예정·진행 중인 일정의 배정 인원 ${ppl.length}명`),
-        ppl.length ? h('div', { class: 'dwho' }, ppl.map(q => h('span', { class: 'person' }, q.name, q.title && h('small', {}, q.title)))) : h('div', { class: 'ss' }, '배정된 인원이 없습니다.')),
       h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, `예정·진행 중 일정 ${up.length}건`), up.length ? list(up) : h('div', { class: 'ss' }, '예정된 일정이 없습니다.')),
       h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, `지난 일정 ${past.length}건` + (past.length > 30 ? ' (최근 30건 표시)' : '')), past.length ? list(past.slice(0, 30)) : h('div', { class: 'ss' }, '지난 일정이 없습니다.'))),
     h('div', { class: 'btns dfoot' }, h('button', { class: 'btn', onclick: () => openForm({ start_date: today(), client_id: id }) }, '+ 이 거래처 일정 추가')));
