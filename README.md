@@ -37,7 +37,7 @@
 | `version.json` | 현재 배포 버전. 앱이 이 값을 보고 스스로 새로고침 |
 | `manifest.webmanifest`, `icons/` | 홈 화면 설치용 |
 | `supabase.js` | supabase-js 라이브러리를 그대로 넣어 둔 것(수정하지 않음) |
-| `schema.sql`, `schema_v2.sql` … `schema_v17.sql` | 서버 테이블·권한 규칙. **번호 순서대로** 한 번씩 실행 |
+| `schema.sql`, `schema_v2.sql` … `schema_v18.sql` | 서버 테이블·권한 규칙. **번호 순서대로** 한 번씩 실행 |
 | `nas/` | NAS 의 일정표 엑셀을 읽어 앱에 자동 반영하는 프로그램 (`nas/README.md`) |
 | `server/notify.ts` | 알림(배정, 가입 신청, 엑셀 연동 반영)을 보내는 Edge Function(`notify`) 원본 |
 | `dev/tests/` | 개발 중에 쓴 화면 자동 점검 스크립트(참고용) |

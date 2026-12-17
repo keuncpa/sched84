@@ -5,6 +5,7 @@
 //   1) 호출자의 로그인 토큰 그대로 DB 함수 push_targets 를 호출 (관리자가 아니면 DB가 거부)
 //   2) 해당 일정에 실제로 배정된 사람들의 기기로 웹 푸시 전송
 //   3) 더 이상 유효하지 않은 기기 주소는 정리
+// 동작 3 (엑셀 연동 알림): NAS 프로그램이 { kind: "xl", token } 을 보내면 일정이 바뀐 사람에게 한 통씩, 승인 대기로 멈춘 건은 관리자에게만
 // 알림 문구는 DB에서 읽은 일정 정보로만 만듭니다 (호출자가 임의 문구를 보낼 수 없음).
 //
 // 필요한 비밀값(Edge Functions > Secrets): VAPID_PRIVATE_KEY
@@ -186,7 +187,11 @@ async function handler(req) {
       if (u.a) parts.push(`추가 ${u.a}`);
       if (u.u) parts.push(`변경 ${u.u}`);
       if (u.d) parts.push(`삭제 ${u.d}`);
-      const payload = JSON.stringify({ title: `내 일정 ${u.a + u.u + u.d}건이 추가·변경되었습니다`, body: parts.join(" · "), url: APP_URL, tag: "xl-" + stamp });
+      const total = u.a + u.u + u.d;
+      // held: 한 번에 많이 바뀌어 승인 대기로 멈춘 건 — 관리자에게만 옴(받는 사람은 DB 가 정함)
+      const payload = JSON.stringify(u.held
+        ? { title: `엑셀 일정 ${total}건이 ${u.again ? "아직 " : ""}승인 대기 중입니다`, body: parts.join(" · ") + " · 설정에서 확인해 주세요", url: APP_URL, tag: "xl-held" }
+        : { title: `내 일정 ${total}건이 추가·변경되었습니다`, body: parts.join(" · "), url: APP_URL, tag: "xl-" + stamp });
       for (const s of u.subs) jobs.push(sendPush(s, payload).then((r) => ({ ...r, endpoint: s.endpoint })).catch((e) => { console.log("push error", String(e)); return { status: 0, detail: "", endpoint: s.endpoint }; }));
     }
     const results = await Promise.all(jobs);
