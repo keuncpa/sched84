@@ -17,6 +17,7 @@
 | Edge Function | `notify` (배정 알림 + 가입 신청 알림) 배포됨 |
 | 엑셀 연동 | **운영 중** (2026-12-14 NAS 설치). 연동 켜짐, 시범 모드 꺼짐, NAS 가 5분마다 엑셀을 읽어 반영 |
 | 엑셀 연동 알림 | DB(`schema_v16.sql`)와 `notify` 운영 적용. **NAS `main.py` 교체와 실제 폰 확인이 남음** — 아래 2번 참고 |
+| 승인 대기 알림 | **코드만 올림, 운영 미적용(12/17).** 한 번에 30건 넘게 바뀌어 멈추면 관리자에게만 알림, 처리 안 하면 4시간마다 다시(평일 9~20시). 적용 순서: ① Edge Function `notify` 를 새 `server/notify.ts` 로 배포 ② SQL 편집기에서 `schema_v18.sql` 실행. NAS 는 안 건드림. 간격·시간대는 DB 함수 `xl_held_due` 에서 바꿈 |
 | 읽기 사전 | 운영 DB `xl_state.dict` 에 등록 (거래처 100곳). 설치 날 관리자가 정한 확인 필요 2종이 `dict.exact` 에 추가됨 |
 
 다음 앱 배포 버전: `<배포일>.<그날 n번째>.<git rev-list --count HEAD + 1>`, 캐시 이름은 `sched84-v63`.
