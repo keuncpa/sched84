@@ -211,7 +211,7 @@ main{padding:10px 16px 96px}
 h2{font-size:13px;font-weight:400;color:var(--sub);margin:22px 14px 7px}
 .card{border:0;border-radius:12px}
 h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-color:transparent}h2.sec+*{margin:0 0 12px}.shut{display:none!important}
-.chip i.ic{display:inline-block;font-style:normal;font-size:9.5px;font-weight:600;line-height:14px;letter-spacing:-.03em;padding:0 3.5px;white-space:nowrap;border-radius:3px;background:currentColor;-webkit-text-fill-color:var(--card);vertical-align:1px}
+.chip i.ic{display:inline-block;font-style:normal;font-size:9.5px;font-weight:600;line-height:14px;letter-spacing:-.03em;padding:0 3.5px;white-space:nowrap;border-radius:3px;background:currentColor;-webkit-text-fill-color:var(--cb,var(--card));vertical-align:1px}
 .chip>i.ic{margin-top:2px}.chip .icn{display:block;margin-top:2px;font-size:.86em;font-weight:500;opacity:.9;word-break:keep-all}.chip .icn i.ic{margin-right:3px}
 .arow{display:flex;align-items:center;gap:8px}.atxt{flex:1;min-width:0;font-size:15.5px;line-height:1.4;word-break:keep-all}.atxt.none{color:var(--sub)}.arow .btn{flex:none;text-decoration:none}
 .fgrid{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -14px;padding:0 14px 2px;scrollbar-width:none}.fgrid::-webkit-scrollbar{display:none}
@@ -328,7 +328,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-18.3.82';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-18.4.83';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
