@@ -211,6 +211,8 @@ main{padding:10px 16px 96px}
 h2{font-size:13px;font-weight:400;color:var(--sub);margin:22px 14px 7px}
 .card{border:0;border-radius:12px}
 h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-color:transparent}h2.sec+*{margin:0 0 12px}.shut{display:none!important}
+.chip i.ic{display:inline-block;font-style:normal;font-size:9px;font-weight:700;line-height:13px;letter-spacing:.02em;padding:0 3.5px;border-radius:3px;background:color-mix(in srgb,currentColor 20%,transparent);vertical-align:1px}
+.chip>i.ic{margin-top:2px}.chip .icn{display:block;margin-top:2px;font-size:.86em;font-weight:500;opacity:.9;word-break:keep-all}.chip .icn i.ic{margin-right:3px}
 .arow{display:flex;align-items:center;gap:8px}.atxt{flex:1;min-width:0;font-size:15.5px;line-height:1.4;word-break:keep-all}.atxt.none{color:var(--sub)}.arow .btn{flex:none;text-decoration:none}
 .fgrid{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -14px;padding:0 14px 2px;scrollbar-width:none}.fgrid::-webkit-scrollbar{display:none}
 .ftile{position:relative;display:flex;align-items:center;justify-content:center;flex:none;height:76px;aspect-ratio:1.6;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--fillc);color:var(--sub);font:inherit;font-size:13.5px;font-weight:600}
@@ -326,7 +328,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-14.8.75';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-18.1.80';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1099,8 +1101,11 @@ function viewTeam() {
   const days = Array.from({ length: 7 }, (_, i) => addDays(S.week, i)), t = today();
   const byClient = S.teamBy === 'client' && CLIENTS.length > 0;
   const head = h('tr', {}, h('th', { class: 'who' }, ''), days.map(d => { const w = parse(d).getDay(); return h('th', { class: (d === t ? 'tod ' : '') + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') }, `${DOW[w]} ${parse(d).getDate()}`); }));
-  const chip = (e, text) => h('button', { class: 'chip ' + ec(e), onclick: ev => { ev.stopPropagation(); openDetail(e); } }, text);
-  const cellChips = list => list.map(e => chip(e, cli(e.client_id) ? chipKids(e) : e.title));
+  const chip = (e, text, extra) => h('button', { class: 'chip ' + ec(e), onclick: ev => { ev.stopPropagation(); openDetail(e); } }, text, extra);
+  // 인차지 표시: 팀원별은 그 사람이 인차지인 일정에 작은 IC, 거래처별은 일정 아래에 IC + 인차지 이름
+  const icTag = () => h('i', { class: 'ic', 'aria-label': '인차지' }, 'IC');
+  const icIds = e => (e.members || []).filter(u => (e.roles || {})[u] === '인차지');
+  const cellChips = (list, pid) => list.map(e => chip(e, cli(e.client_id) ? chipKids(e) : e.title, pid && icIds(e).includes(pid) && icTag()));
   let body, kw = 74;
   if (byClient) {
     // 거래처별: 줄 = 거래처, 칸 = 그날 그 거래처의 일정 제목 (누가 가는지는 칩을 누르면 상세에서 확인)
@@ -1109,8 +1114,9 @@ function viewTeam() {
     const ks = CLIENTS.filter(c => inWeek.has(c.id));
     body = ks.map(c => h('tr', {}, h('td', { class: 'who k', onclick: () => openClient(c.id) }, h('i', { class: 'dot c-' + c.color }), c.name),
       days.map(d => { const all = onDay(d).filter(e => e.client_id === c.id); return h('td', { class: d === t ? 'tod' : '' }, uniqEvents(all).map(e => { const same = all.filter(x => x.title === e.title); const text = workOf(e) || cat(e.type).label;
+        const ics = [...new Set(same.flatMap(icIds))].map(u => S.pmap[u]).filter(Boolean).sort(bySeniority), icn = ics.length > 0 && h('span', { class: 'icn' }, icTag(), ics.map(q => q.name).join(' '));
         // 같은 제목이 여러 건(사람마다 기간이 다름)이면 칩은 하나만, 누르면 그날 목록을 보여 줌
-        return same.length > 1 ? h('button', { class: 'chip ' + ec(e), onclick: ev => { ev.stopPropagation(); openDay(d); } }, text) : chip(e, text); })); })));
+        return same.length > 1 ? h('button', { class: 'chip ' + ec(e), onclick: ev => { ev.stopPropagation(); openDay(d); } }, text, icn) : chip(e, text, icn); })); })));
     kw = Math.min(160, Math.max(74, Math.ceil(30 + Math.max(0, ...ks.map(c => [...c.name].reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 11.8 : /[A-Z&]/.test(ch) ? 8.4 : 6.8), 0))))));
     if (!ks.length) body = [h('tr', {}, h('td', { colspan: 8, class: 'empty' }, S.client ? '이 주에는 선택한 거래처의 일정이 없습니다.' : '이 주에는 거래처 일정이 없습니다.'))];
   } else {
@@ -1120,7 +1126,7 @@ function viewTeam() {
     const deptRow = h('tr', {}, h('td', { class: 'who' }, '부서 공통'), days.map(d => h('td', { class: d === t ? 'tod' : '' }, cellChips(onDay(d).filter(e => cat(e.type).shared)))));
     body = [deptRow, ...people.map(p => h('tr', { class: p.id === S.user.id ? 'me' : '' }, h('td', { class: 'who' }, p.name, (p.title || !p.approved) && h('small', {}, p.approved ? p.title : (p.left_at ? '퇴사' : '미승인'))),
       days.map(d => { const mine = p.id === S.user.id; return h('td', { class: (d === t ? 'tod ' : '') + (mine ? 'mine' : ''), onclick: mine ? () => openForm({ start_date: d }) : null },
-        cellChips(onDay(d).filter(e => !cat(e.type).shared && whoOf(e).includes(p.id) && inSpan(e, p.id, d)))); })))];
+        cellChips(onDay(d).filter(e => !cat(e.type).shared && whoOf(e).includes(p.id) && inSpan(e, p.id, d)), p.id)); })))];
   }
   const mode = CLIENTS.length > 0 && h('div', { class: 'mode' },
     h('button', { class: byClient ? '' : 'on', onclick: () => { S.teamBy = 'people'; viewTeam(); } }, '팀원별'),
