@@ -135,7 +135,7 @@ table.team{border-collapse:collapse;width:100%;min-width:600px;table-layout:fixe
 .ov.mid{align-items:center;padding:16px}
 .ov.mid .sheet{border-radius:16px;max-width:520px;max-height:82vh;padding-bottom:18px}
 label{display:block;font-size:12.5px;color:var(--sub);margin:12px 0 4px}
-input[type=text],input[type=email],input[type=password],input[type=date],textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:10px 11px;font-size:16px;min-height:44px}
+input[type=text],input[type=email],input[type=tel],input[type=password],input[type=date],textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:10px 11px;font-size:16px;min-height:44px}
 textarea{min-height:72px;resize:vertical}
 select.inp{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:10px 11px;font-size:16px;min-height:44px;color:var(--text)}
 .fsel{flex:none;border:1px solid var(--text);background:var(--card);border-radius:999px;padding:5px 8px;font-size:13px;color:var(--text);max-width:140px;font-weight:600}
@@ -213,6 +213,8 @@ h2{font-size:13px;font-weight:400;color:var(--sub);margin:22px 14px 7px}
 h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-color:transparent}h2.sec+*{margin:0 0 12px}.shut{display:none!important}
 .chip i.ic{display:inline-block;font-style:normal;font-size:9.5px;font-weight:600;line-height:14px;letter-spacing:-.03em;padding:0 3.5px;white-space:nowrap;border-radius:3px;background:#fff;-webkit-text-fill-color:#111;box-shadow:0 0 0 .5px rgba(0,0,0,.35);vertical-align:1px}
 .chip>i.ic{margin-top:2px}.chip .icn{display:block;margin-top:2px;font-size:.86em;font-weight:500;opacity:.9;word-break:keep-all}.chip .icn i.ic{margin-right:3px}
+.pitem+.pitem{border-top:1px solid var(--line)}.prow{display:flex;align-items:baseline;gap:6px;width:100%;padding:9px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.prow b{font-size:15.5px;font-weight:600;white-space:nowrap}.prow span{font-size:14.5px;white-space:nowrap}.prow i{flex:1;min-width:0;font-style:normal;font-size:13.5px;color:var(--sub);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmore{padding:0 0 10px}.pline{display:flex;gap:10px;padding:7px 0;font-size:15.5px;color:var(--brand);text-decoration:none;word-break:break-all}.pline span{flex:none;width:44px;font-size:13.5px;color:var(--sub);line-height:1.6}.pmore .btn{margin-top:4px}.padd{margin-top:8px}.pform label:first-child{margin-top:0}
 .arow{display:flex;align-items:center;gap:8px}.atxt{flex:1;min-width:0;font-size:15.5px;line-height:1.4;word-break:keep-all}.atxt.none{color:var(--sub)}.arow .btn{flex:none;text-decoration:none}
 .fgrid{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -14px;padding:0 14px 2px;scrollbar-width:none}.fgrid::-webkit-scrollbar{display:none}
 .ftile{position:relative;display:flex;align-items:center;justify-content:center;flex:none;height:76px;aspect-ratio:1.6;padding:0;border:0;border-radius:10px;overflow:hidden;background:var(--fillc);color:var(--sub);font:inherit;font-size:13.5px;font-weight:600}
@@ -266,7 +268,7 @@ h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-colo
 .ov:not(.full):not(.mid) .sheet::before{content:'';display:block;width:36px;height:5px;border-radius:3px;background:var(--line);margin:-6px auto 12px}
 .ov.mid .sheet{border-radius:14px}
 label{font-size:13px;margin:14px 2px 6px}
-input[type=text],input[type=email],input[type=password],input[type=date],textarea,select.inp{border:0;background:var(--fillc);border-radius:10px}
+input[type=text],input[type=email],input[type=tel],input[type=password],input[type=date],textarea,select.inp{border:0;background:var(--fillc);border-radius:10px}
 input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:1px}
 .chk input,.keep input{accent-color:var(--brand)}
 .btn{border-radius:12px;font-weight:600;padding:13px}
@@ -328,7 +330,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-18.5.84';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-21.1.88';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -483,6 +485,14 @@ function supaStore(sb) {
     },
     async labelClientFile(id, label) { const d = ok(await sb.from('client_files').update({ label }).eq('id', id).select('id')); if (!d.length) throw new Error('permission denied'); },
     async delClientFile(f) { const d = ok(await sb.from('client_files').delete().eq('id', f.id).select('id')); if (!d.length) throw new Error('permission denied'); await sb.storage.from('client-files').remove([f.path]); },
+    // 거래처 담당자(v20): 팀원 누구나 넣고 고침. 지우는 것은 넣은 사람과 관리자만
+    async clientContacts(id) { return ok(await sb.from('client_contacts').select('id,name,title,dept,mobile,phone,email,created_by').eq('client_id', id).order('created_at')); },
+    async saveContact(cid, c) {
+      const row = { name: c.name, title: c.title, dept: c.dept, mobile: c.mobile, phone: c.phone, email: c.email };
+      const d = c.id ? ok(await sb.from('client_contacts').update(row).eq('id', c.id).select('id')) : ok(await sb.from('client_contacts').insert({ client_id: cid, ...row }).select('id'));
+      if (!d.length) throw new Error('permission denied');
+    },
+    async delContact(id) { const d = ok(await sb.from('client_contacts').delete().eq('id', id).select('id')); if (!d.length) throw new Error('permission denied'); },
     // 퇴사 처리: 접근만 막고(승인 해제) 그 사람의 일정·배정 기록은 그대로 둠 / 복귀: 다시 승인
     async setLeft(id, left) { ok(await sb.from('profiles').update(left ? { approved: false, is_admin: false, left_at: new Date().toISOString() } : { approved: true, left_at: null }).eq('id', id)); },
     async categories() { return ok(await sb.from('categories').select('id,label,color,shared,active,sort').order('sort')); },
@@ -545,7 +555,7 @@ function supaStore(sb) {
 }
 
 /* ---------- 저장소: 데모(서버 연결 전 미리보기) ---------- */
-const demoFiles = [];
+const demoFiles = [], demoContacts = [];
 function demoStore() {
   const KEY = 'sched84-demo';
   const t = today(), mon = mondayOf(t);
@@ -594,6 +604,9 @@ function demoStore() {
     async addClientFile(cid, kind, up) { demoFiles.push({ id: 'f' + Date.now(), client_id: cid, kind, path: '', label: '', mime: up.mime, created_by: S.user.id, url: URL.createObjectURL(up.blob) }); },
     async labelClientFile(id, label) { demoFiles.find(f => f.id === id).label = label; },
     async delClientFile(f) { demoFiles.splice(demoFiles.findIndex(x => x.id === f.id), 1); },
+    async clientContacts(id) { return demoContacts.filter(c => c.client_id === id).map(c => ({ ...c })); },
+    async saveContact(cid, c) { if (c.id) Object.assign(demoContacts.find(x => x.id === c.id), c); else demoContacts.push({ ...c, id: 'p' + Date.now(), client_id: cid, created_by: S.user.id }); },
+    async delContact(id) { demoContacts.splice(demoContacts.findIndex(x => x.id === id), 1); },
     async setLeft(id, left) { const q = db.profiles.find(x => x.id === id); if (left) Object.assign(q, { approved: false, is_admin: false, left_at: new Date().toISOString() }); else Object.assign(q, { approved: true, left_at: null }); persist(); },
     async categories() { return cp(db.categories); },
     async saveCategory(c) { if (c.id) Object.assign(db.categories.find(x => x.id === c.id), c); else db.categories.push({ ...c, id: 'c' + Date.now() }); persist(); },
@@ -1153,16 +1166,20 @@ function viewCli() {
 const tellErr = e => toast(e && e.plain ? e.message : errText(e));
 const plainErr = m => Object.assign(new Error(m), { plain: true });
 // 올리기 전에: 사진은 자르기 화면에서 모양을 맞춘 뒤 긴 변 1800px JPEG 로 줄임(폰 사진 원본은 너무 큼). PDF 는 그대로, 5MB 까지. 취소하면 null
-async function prepFile(f) {
+async function prepFile(f, asIs) {
   if (f.type === 'application/pdf') { if (f.size > 5 * 1048576) throw plainErr('PDF는 5MB 이하만 올릴 수 있습니다.'); return { blob: f, ext: 'pdf', mime: 'application/pdf' }; }
   if (!/^image\//.test(f.type)) throw plainErr('사진이나 PDF만 올릴 수 있습니다.');
   const src = URL.createObjectURL(f);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(plainErr('사진을 읽지 못했습니다.')); i.src = src; });
-    const c = await cropImage(img); if (!c) return null;
+    const c = asIs ? shrink(img) : await cropImage(img); if (!c) return null;
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88)); if (!blob) throw plainErr('사진을 읽지 못했습니다.');
     return { blob, ext: 'jpg', mime: 'image/jpeg' };
   } finally { URL.revokeObjectURL(src); }
+}
+function shrink(img) {
+  const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c;
 }
 // 자르기 화면: 네 모서리를 끌어 크기·모양을 맞추고, 안쪽을 끌어 옮김. [회전]은 90도씩. 끝나면 잘라 낸 canvas, 취소하면 null
 function cropImage(img) {
@@ -1204,8 +1221,8 @@ function cropImage(img) {
     document.body.append(ov); paint();
   });
 }
-// 거래처 상세 위쪽: 주소(지도 열기·고치기), 담당자 명함, 사업자등록증. files 가 null 이면(서버에 아직 없음) 파일 칸은 숨김
-function clientInfo(k, files, again) {
+// 거래처 상세 위쪽: 주소(지도 열기·고치기), 담당자, 담당자 명함, 사업자등록증. files·people 이 null 이면(서버에 아직 없음) 그 칸은 숨김
+function clientInfo(k, files, again, people) {
   const addr = h('div', {});
   const drawAddr = edit => {
     const a = k.address || '';
@@ -1221,15 +1238,45 @@ function clientInfo(k, files, again) {
     f.mime === 'application/pdf' ? 'PDF' : h('img', { src: f.url, alt: '', loading: 'lazy' }));
   const adder = kind => {
     const inp = h('input', { type: 'file', accept: kind === 'biz' ? 'image/*,application/pdf' : 'image/*', 'aria-label': (kind === 'biz' ? '사업자등록증' : '명함') + ' 올리기' }), txt = h('b', {}, '+ 추가');
+    if (kind === 'card') inp.multiple = true;   // 명함은 여러 장을 한 번에 고를 수 있음. 여러 장이면 자르기 화면 없이 그대로 올림
     inp.addEventListener('change', async () => {
-      const f = inp.files[0]; if (!f) return;
-      try { const up = await prepFile(f); if (!up) { txt.textContent = '+ 추가'; inp.value = ''; return; } txt.textContent = '올리는 중'; await store.addClientFile(k.id, kind, up); toast('올렸습니다.'); again(); } catch (e) { txt.textContent = '+ 추가'; inp.value = ''; tellErr(e); }
+      const fs = [...inp.files]; if (!fs.length) return;
+      let n = 0;
+      try {
+        for (const f of fs) { const up = await prepFile(f, fs.length > 1); if (!up) break; txt.textContent = fs.length > 1 ? `${n + 1}/${fs.length}` : '올리는 중'; await store.addClientFile(k.id, kind, up); n++; }
+        if (n) { toast(n > 1 ? `${n}장 올렸습니다.` : '올렸습니다.'); again(); } else { txt.textContent = '+ 추가'; inp.value = ''; }
+      } catch (e) { tellErr(e); if (n) again(); else { txt.textContent = '+ 추가'; inp.value = ''; } }
     });
     return h('label', { class: 'ftile add' }, txt, inp);
   };
   // 파일이 많아도 화면이 길어지지 않게 한 줄로 두고 옆으로 넘겨 봄. 추가 칸은 늘 맨 앞
   const sect = (kind, title) => { const fs = files.filter(f => f.kind === kind); return h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, title + (fs.length ? ' ' + fs.length : '')), h('div', { class: 'fgrid ' + kind }, adder(kind), fs.map(tile))); };
-  return [h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '주소'), addr), files && sect('card', '담당자 명함'), files && sect('biz', '사업자등록증')];
+  // 담당자: 한 줄에 이름·직함·부서. 누르면 연락처가 펼쳐지고, 번호·메일을 누르면 바로 전화·메일
+  const who = c => {
+    const more = h('div', { class: 'pmore shut' },
+      [['휴대폰', c.mobile, 'tel:'], ['회사', c.phone, 'tel:'], ['메일', c.email, 'mailto:']].filter(x => x[1]).map(([l, v, pre]) => h('a', { class: 'pline', href: pre + (pre === 'tel:' ? v.replace(/[^0-9+]/g, '') : v) }, h('span', {}, l), v)),
+      h('button', { class: 'btn ghost sm', onclick: () => contactForm(k, c, again) }, '수정'));
+    const btn = h('button', { class: 'prow', 'aria-expanded': 'false', onclick: () => { const on = more.classList.toggle('shut'); btn.setAttribute('aria-expanded', String(!on)); } }, h('b', {}, c.name), c.title && h('span', {}, c.title), c.dept && h('i', {}, c.dept));
+    return h('div', { class: 'pitem' }, btn, more);
+  };
+  const psec = people && h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '담당자' + (people.length ? ' ' + people.length : '')), people.map(who), h('button', { class: 'btn ghost sm padd', onclick: () => contactForm(k, null, again) }, '+ 담당자 추가'));
+  return [h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '주소'), addr), psec, files && sect('card', '담당자 명함'), files && sect('biz', '사업자등록증')];
+}
+// 담당자 넣기·고치기. 삭제는 넣은 사람과 관리자만
+function contactForm(k, c, again) {
+  const f = (key, label, type, max, mode) => { const i = h('input', { type, maxlength: max, value: c ? c[key] || '' : '', 'aria-label': label }); if (mode) i.inputMode = mode; return [key, label, i]; };
+  const fs = [f('name', '이름', 'text', 30), f('title', '직함', 'text', 30), f('dept', '부서', 'text', 40), f('mobile', '휴대폰', 'tel', 30), f('phone', '회사 전화', 'tel', 30), f('email', '이메일', 'email', 80)];
+  const mine = c && (c.created_by === S.user.id || S.me.is_admin);
+  const save = async () => {
+    const v = Object.fromEntries(fs.map(([key, , i]) => [key, i.value.trim()])); if (!v.name) { fs[0][2].focus(); return toast('이름을 입력하세요.'); }
+    try { await store.saveContact(k.id, c ? { ...v, id: c.id } : v); toast('저장했습니다.'); again(); } catch (e) { tellErr(e); }
+  };
+  const del = async () => { if (!(await ask(`${c.name} 담당자를 삭제하시겠습니까?`))) return; try { await store.delContact(c.id); toast('삭제했습니다.'); again(); } catch (e) { tellErr(e); } };
+  sheetAt('full',
+    h('div', { class: 'dtop' }, h('button', { class: 'btn ghost sm', onclick: again }, '‹ 뒤로')),
+    h('div', { class: 'dbody' }, h('h2', { class: 'dtitle' }, k.name), h('div', { class: 'dsec pform' }, fs.flatMap(([, label, i]) => [h('label', {}, label), i]))),
+    h('div', { class: 'btns dfoot' }, mine && h('button', { class: 'btn danger', onclick: del }, '삭제'), h('button', { class: 'btn', onclick: save }, '저장')));
+  if (!c) fs[0][2].focus();
 }
 // 올린 파일 크게 보기. 삭제는 올린 사람과 관리자만
 function fileView(k, f, again) {
@@ -1244,8 +1291,8 @@ function fileView(k, f, again) {
 /* ---------- 거래처 상세: 그 거래처의 정보와 일정 ---------- */
 async function openClient(id, back = null) {
   const k = cli(id); if (!k) return;
-  let evs, files;
-  try { [evs, files] = await Promise.all([store.clientEvents(id), store.clientFiles(id).catch(() => null)]); } catch (e) { return toast(errText(e)); }
+  let evs, files, people;
+  try { [evs, files, people] = await Promise.all([store.clientEvents(id), store.clientFiles(id).catch(() => null), store.clientContacts(id).catch(() => null)]); } catch (e) { return toast(errText(e)); }
   const t = today(), again = () => openClient(id, back);
   const up = evs.filter(e => e.end_date >= t).sort((a, b) => a.start_date < b.start_date ? -1 : 1), past = evs.filter(e => e.end_date < t);
   const list = arr => h('div', { class: 'card list', style: 'margin-top:4px' }, arr.map(e => eventItem(e, true, again)));
@@ -1254,7 +1301,7 @@ async function openClient(id, back = null) {
     h('div', { class: 'dbody kpage' },
       h('div', { class: 'tags' }, h('span', { class: 'badge fill c-' + k.color }, '거래처'), !k.active && h('span', { class: 'badge t-deadline' }, '숨김')),
       h('h2', { class: 'dtitle' }, k.name),
-      clientInfo(k, files, again),
+      clientInfo(k, files, again, people),
       h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, `예정·진행 중 일정 ${up.length}건`), up.length ? list(up) : h('div', { class: 'ss' }, '예정된 일정이 없습니다.')),
       h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, `지난 일정 ${past.length}건` + (past.length > 30 ? ' (최근 30건 표시)' : '')), past.length ? list(past.slice(0, 30)) : h('div', { class: 'ss' }, '지난 일정이 없습니다.'))),
     h('div', { class: 'btns dfoot' }, h('button', { class: 'btn', onclick: () => openForm({ start_date: today(), client_id: id }) }, '+ 이 거래처 일정 추가')));
