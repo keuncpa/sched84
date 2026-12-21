@@ -132,6 +132,14 @@ function md(s) {
   const [y, m, d] = s.split("-").map(Number);
   return `${m}.${d}(${DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
 }
+// 엑셀 연동 알림의 내역 줄. 요일 없이 짧게: 1.11~1.13
+function sd(s) { const [, m, d] = s.split("-").map(Number); return `${m}.${d}`; }
+function span(a, b) { return a === b ? sd(a) : `${sd(a)}~${sd(b)}`; }
+const KIND = { a: "추가", u: "변경", d: "삭제" };
+function itemLine(it) {
+  const [k, name, s, e, os, oe] = it;
+  return `${KIND[k] || "변경"} · ${String(name).slice(0, 40)} ${os && oe ? `${span(os, oe)} → ` : ""}${span(s, e)}`;
+}
 function message(ev, kind, id) {
   const period = ev.start_date === ev.end_date ? md(ev.start_date) : `${md(ev.start_date)} – ${md(ev.end_date)}`;
   return {
@@ -188,10 +196,16 @@ async function handler(req) {
       if (u.u) parts.push(`변경 ${u.u}`);
       if (u.d) parts.push(`삭제 ${u.d}`);
       const total = u.a + u.u + u.d;
+      // 내역: 내 일정은 일정 이름·기간 네 줄까지, 승인 대기는 거래처별 건수. (예전 기록에는 내역이 없어 건수만 나감)
+      const items = Array.isArray(u.items) ? u.items : [];
+      const lines = items.slice(0, total > 5 ? 4 : 5).map(itemLine);
+      if (lines.length && total > lines.length) lines.push(`외 ${total - lines.length}건`);
+      const groups = Array.isArray(u.groups) ? u.groups : [];
+      const gline = groups.map(([n, c]) => `${String(n).slice(0, 20)} ${c}`).join(" · ") + (u.gn > groups.length ? ` 외 ${u.gn - groups.length}곳` : "");
       // held: 한 번에 많이 바뀌어 승인 대기로 멈춘 건 — 관리자에게만 옴(받는 사람은 DB 가 정함)
       const payload = JSON.stringify(u.held
-        ? { title: `엑셀 일정 ${total}건이 ${u.again ? "아직 " : ""}승인 대기 중입니다`, body: parts.join(" · ") + " · 설정에서 확인해 주세요", url: APP_URL, tag: "xl-held" }
-        : { title: `내 일정 ${total}건이 추가·변경되었습니다`, body: parts.join(" · "), url: APP_URL, tag: "xl-" + stamp });
+        ? { title: `엑셀 일정 ${total}건이 ${u.again ? "아직 " : ""}승인 대기 중입니다`, body: parts.join(" · ") + " · 설정에서 확인해 주세요" + (groups.length ? "\n" + gline : ""), url: APP_URL, tag: "xl-held" }
+        : { title: `내 일정 ${total}건이 추가·변경되었습니다`, body: lines.length ? lines.join("\n") : parts.join(" · "), url: APP_URL, tag: "xl-" + stamp });
       for (const s of u.subs) jobs.push(sendPush(s, payload).then((r) => ({ ...r, endpoint: s.endpoint })).catch((e) => { console.log("push error", String(e)); return { status: 0, detail: "", endpoint: s.endpoint }; }));
     }
     const results = await Promise.all(jobs);
