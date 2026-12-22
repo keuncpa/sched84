@@ -262,6 +262,9 @@ h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-colo
 .tabs button b{display:flex;justify-content:center;align-items:center;height:27px}
 .tabs button b svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tabs button.on{color:var(--brand);font-weight:500}
+.tabs button{position:relative}.nbadge{position:absolute;top:3px;left:50%;margin-left:5px;min-width:17px;height:17px;padding:0 4.5px;border-radius:9px;background:#e5484d;color:#fff;font-size:10.5px;font-weight:700;font-style:normal;line-height:17px;text-align:center;box-shadow:0 0 0 1.5px var(--card)}
+.nlist{margin:4px 0 14px;max-height:52vh;overflow-y:auto}.nrow{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;width:100%;padding:11px 2px;border:0;border-bottom:.5px solid var(--line);background:none;font:inherit;color:var(--text);text-align:left}.nrow:last-child{border-bottom:0}button.nrow:active{opacity:.5}
+.nk{flex:none;font-style:normal;font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(48,164,108,.16);color:#2b9a66}.nk.k-u{background:rgba(0,144,255,.15);color:#0d74ce}.nk.k-d{background:rgba(229,72,77,.15);color:#ce2c31}.nl{flex:1 1 auto;min-width:0;font-weight:600;word-break:keep-all}.nd{flex:none;margin-left:auto;font-size:13.5px;color:var(--sub);white-space:nowrap}
 /* 창·입력·버튼 */
 .ov{background:rgba(0,0,0,.32)}
 .sheet{border-radius:14px 14px 0 0}.sheet h3{font-weight:600;text-align:center}
@@ -332,7 +335,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-22.3.93';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-22.4.96';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -530,6 +533,10 @@ function supaStore(sb) {
     },
     async notifySignup() { const { error } = await sb.functions.invoke('notify', { body: { kind: 'signup' } }); if (error) throw error; },
     async notify(id, users, kind) { const { data, error } = await sb.functions.invoke('notify', { body: { event_id: id, user_ids: users, kind } }); if (error) throw error; return data; },
+    // 내 일정 알림함(v21): 아직 안 읽은 것, 남기기(관리자), 모두 읽음
+    async notices() { return ok(await sb.from('notices').select('id,event_id,kind,label,s,e,os,oe').is('read_at', null).order('id', { ascending: false }).limit(50)); },
+    async noticePost(id, users, kind) { ok(await sb.rpc('notice_post', { p_event: id, p_users: users, p_kind: kind })); },
+    async noticesRead() { ok(await sb.rpc('notices_read')); },
     async registerPush(endpoint, p256dh, auth) { ok(await sb.rpc('register_push', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth })); },
     async unregisterPush(endpoint) { ok(await sb.rpc('unregister_push', { p_endpoint: endpoint })); },
     // 삭제 = 휴지통으로 보내기 (30일 보관). 관리자가 [설정]의 휴지통에서 복구
@@ -629,6 +636,7 @@ function demoStore() {
     },
     async notifySignup() {},
     async notify(id, users) { return { sent: 0, failed: 0, devices: 0, demo: users.length }; },
+    async notices() { return demoNotices; }, async noticePost() {}, async noticesRead() { demoNotices = []; },
     async registerPush() {}, async unregisterPush() {},
     async remove(id) { db.events.find(e => e.id === id).deleted_at = new Date().toISOString(); persist(); },
     // 엑셀 연동 미리보기(데모): 실제 NAS 없이 화면만 확인
@@ -656,7 +664,7 @@ function demoStore() {
 /* ---------- 상태 ---------- */
 let store;
 const S = {
-  user: null, me: null, profiles: [], pmap: {}, events: [], mine: [],
+  user: null, me: null, profiles: [], pmap: {}, events: [], mine: [], notices: [],
   view: 'cal', month: today().slice(0, 8) + '01', week: mondayOf(today()), sel: today(),
   hide: new Set(), onlyMine: false, sheet: false,
   client: '', teamBy: 'people', colorBy: 'client',   // 거래처 필터 / 팀 보기 기준 / 칩 색 기준(거래처·유형)
@@ -908,12 +916,33 @@ const TAB_ICONS = {
   mine: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5v-1a5.5 5.5 0 0 1 5.5-5.5h4a5.5 5.5 0 0 1 5.5 5.5v1"/>',
   set: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
 };
+// 내 일정 알림함: 안 읽은 것을 받아 탭에 숫자로 표시. 표가 아직 없거나 받지 못하면 조용히 넘어감
+async function loadNotices() {
+  if (!S.me || !S.me.approved) return;
+  try { const n = await store.notices(); if (JSON.stringify(n) !== JSON.stringify(S.notices)) { S.notices = n; if (!S.sheet) renderChrome(); } } catch (e) { /* 무시 */ }
+}
+// 내 일정 탭을 누르면 무엇이 바뀌었는지 한 번 보여 주고 읽음으로. 바깥을 누르거나 닫기로 치움
+function showNotices() {
+  const list = S.notices; if (!list.length) return;
+  S.notices = []; renderChrome(); store.noticesRead().catch(() => {});
+  const sd = d => { const x = parse(d); return `${x.getMonth() + 1}.${x.getDate()}`; }, span = (a, b) => a === b ? sd(a) : `${sd(a)}~${sd(b)}`;
+  const KIND = { a: '추가', u: '변경', d: '삭제' };
+  sheetAt('mid', h('h3', {}, `바뀐 내 일정 ${list.length}`),
+    h('div', { class: 'nlist' }, list.map(n => {
+      const ev = n.kind !== 'd' && n.event_id && (cache.mine || []).find(e => e.id === n.event_id);
+      return h(ev ? 'button' : 'div', { class: 'nrow', onclick: ev ? () => { closeSheet(); openDetail(ev); } : null },
+        h('i', { class: 'nk k-' + n.kind }, KIND[n.kind] || '변경'),
+        h('span', { class: 'nl' }, n.label),
+        n.s && n.e ? h('span', { class: 'nd' }, (n.os && n.oe ? span(n.os, n.oe) + ' → ' : '') + span(n.s, n.e)) : null);
+    })),
+    h('div', { class: 'btns' }, h('button', { class: 'btn ghost', onclick: closeSheet }, '닫기')));
+}
 function setView(v) { closeSheet(); S.view = v; refresh(); window.scrollTo(0, 0); }   // 상세 화면에서 탭을 눌러도 바로 그 탭으로 이동
 const WIDE = () => window.matchMedia('(min-width:1000px)').matches;
 function renderChrome() {
   document.body.dataset.view = S.view;   // PC 큰 화면에서 달력·팀 보기만 넓게 쓰기 위한 표시
   const tabs = [['cal', '달력'], ['team', '팀 보기'], ['mine', '내 일정'], ['cli', '거래처'], ['set', '설정']];
-  elTabs.replaceChildren(...tabs.map(([v, lb]) => { const ic = h('b', { 'aria-hidden': 'true' }); ic.innerHTML = `<svg viewBox="0 0 24 24">${TAB_ICONS[v]}</svg>`; return h('button', { class: S.view === v ? 'on' : '', onclick: () => setView(v) }, ic, lb); }));
+  elTabs.replaceChildren(...tabs.map(([v, lb]) => { const ic = h('b', { 'aria-hidden': 'true' }); ic.innerHTML = `<svg viewBox="0 0 24 24">${TAB_ICONS[v]}</svg>`; const n = v === 'mine' ? S.notices.length : 0; return h('button', { class: S.view === v ? 'on' : '', 'aria-label': n ? `${lb}, 새 알림 ${n}건` : null, onclick: () => { setView(v); if (n) showNotices(); } }, ic, lb, n ? h('i', { class: 'nbadge' }, n > 9 ? '9+' : String(n)) : null); }));
   elFab.style.display = S.view === 'set' || S.view === 'cli' ? 'none' : '';
   if (S.view === 'cal' || S.view === 'team') {
     const cal = S.view === 'cal', m = parse(S.month);
@@ -1008,7 +1037,7 @@ const baseSig = () => JSON.stringify([S.profiles, CATS, CLIENTS, S.trash, S.xl])
 function busy(on) { const hd = document.querySelector('header'); if (hd) hd.classList.toggle('busy', on); }
 async function refresh() {
   if (!S.me) return;
-  renderChrome();
+  renderChrome(); loadNotices();
   const my = ++seq, view = S.view;
   const base = view === 'set' || view === 'cli', sig = () => view === 'set' ? baseSig() : JSON.stringify(CLIENTS);   // 설정·거래처 탭은 일정이 아니라 기본 자료를 보여 줌
   const draw = () => ({ cal: viewCal, team: viewTeam, mine: viewMine, set: viewSet, cli: viewCli })[view]();
@@ -1273,6 +1302,7 @@ function clientInfo(k, files, again, people) {
   return [h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '주소'), addr), psec, files && sect('card', '담당자 명함'), files && sect('biz', '사업자등록증')];
 }
 const pOpen = {};
+let demoNotices = [{ id: 2, event_id: null, kind: 'u', label: 'A사 중간감사', s: addDays(today(), 3), e: addDays(today(), 5), os: addDays(today(), 2), oe: addDays(today(), 4) }, { id: 1, event_id: null, kind: 'a', label: 'B사 내부회계', s: addDays(today(), 8), e: addDays(today(), 9), os: null, oe: null }];   // 데모: 화면 확인용 두 건
 // 담당자 순서: 부서별로 묶고 그 안에서 직급 높은 순(같으면 넣은 순). 부서가 없는 사람이 맨 위, 부서는 가장 높은 사람의 직급순
 const RANKS = [[/부회장/, 1], [/회장/, 0], [/부사장/, 3], [/대표|사장|CEO/i, 2], [/전무/, 4], [/상무/, 5], [/이사|C[FTO]O/i, 6], [/본부장|실장|센터장|그룹장/, 7], [/부장|팀장|수석|파트장/, 8], [/차장|책임/, 9], [/과장/, 10], [/선임/, 11], [/대리/, 12], [/주임|계장/, 13], [/사원|매니저|프로|연구원/, 14]];
 const rankOf = t => { const r = RANKS.find(([re]) => re.test(t || '')); return r ? r[1] : 99; };
@@ -1963,6 +1993,10 @@ function openForm(init) {
         const changed = ev.id && (before.title !== title.value.trim() || before.start_date !== s.value || before.end_date !== e.value);
         if (add.length) jobs.push(store.notify(id, add, 'assign'));
         if (changed && stay.length) jobs.push(store.notify(id, stay, 'update'));
+        // 앱 안 알림함에도 남김 (폰 알림과 따로. 실패해도 저장에는 영향 없음)
+        if (add.length) store.noticePost(id, add, 'assign').catch(() => {});
+        if (changed && stay.length) store.noticePost(id, stay, 'update').catch(() => {});
+        if (ev.id && del.length) store.noticePost(id, del, 'remove').catch(() => {});
       }
       closeSheet(); toast('저장했습니다.'); if (S.view === 'cal') S.sel = s.value; refresh();
       if (jobs.length) {   // 알림은 저장이 끝난 뒤 따로 보냄 (알림이 실패해도 일정은 저장된 상태)
