@@ -3,3 +3,4 @@ nas/state.json
 nas/log/
 nas/vendor/
 __pycache__/
+CLAUDE.local.md
