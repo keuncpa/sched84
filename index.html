@@ -213,7 +213,8 @@ h2{font-size:13px;font-weight:400;color:var(--sub);margin:22px 14px 7px}
 h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-color:transparent}h2.sec+*{margin:0 0 12px}.shut{display:none!important}
 .chip i.ic{display:inline-block;font-style:normal;font-size:9.5px;font-weight:600;line-height:14px;letter-spacing:-.03em;padding:0 3.5px;white-space:nowrap;border-radius:3px;background:#fff;-webkit-text-fill-color:#111;box-shadow:0 0 0 .5px rgba(0,0,0,.35);vertical-align:1px}
 .chip>i.ic{margin-top:2px}.chip .icn{display:block;margin-top:2px;font-size:.86em;font-weight:500;opacity:.9;word-break:keep-all}.chip .icn i.ic{margin-right:3px}
-.pitem+.pitem{border-top:1px solid var(--line)}.prow{display:flex;align-items:baseline;gap:6px;width:100%;padding:9px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.prow b{font-size:15.5px;font-weight:600;white-space:nowrap}.prow span{font-size:14.5px;white-space:nowrap}.prow i{flex:1;min-width:0;font-style:normal;font-size:13.5px;color:var(--sub);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pitem+.pitem{border-top:1px solid var(--line)}.prow{display:flex;align-items:baseline;gap:6px;width:100%;padding:9px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.prow b{font-size:15.5px;font-weight:600;white-space:nowrap}.prow span{font-size:14.5px;white-space:nowrap}
+.pdept{margin-top:14px;padding-bottom:2px;font-size:13px;font-weight:600;color:var(--sub);border-bottom:1px solid var(--line)}.dlab+.pdept{margin-top:2px}.pdept+.pitem{border-top:0}
 .pmore{padding:0 0 10px}.pline{display:flex;gap:10px;padding:7px 0;font-size:15.5px;color:var(--brand);text-decoration:none;word-break:break-all}.pline span{flex:none;width:44px;font-size:13.5px;color:var(--sub);line-height:1.6}.pmore .btn{margin-top:4px}.padd{margin-top:8px}.pform label:first-child{margin-top:0}
 .arow{display:flex;align-items:center;gap:8px}.atxt{flex:1;min-width:0;font-size:15.5px;line-height:1.4;word-break:keep-all}.atxt.none{color:var(--sub)}.arow .btn{flex:none;text-decoration:none}
 .fgrid{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -14px;padding:0 14px 2px;scrollbar-width:none}.fgrid::-webkit-scrollbar{display:none}
@@ -330,7 +331,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-21.1.88';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-22.1.89';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -1256,11 +1257,19 @@ function clientInfo(k, files, again, people) {
     const more = h('div', { class: 'pmore shut' },
       [['휴대폰', c.mobile, 'tel:'], ['회사', c.phone, 'tel:'], ['메일', c.email, 'mailto:']].filter(x => x[1]).map(([l, v, pre]) => h('a', { class: 'pline', href: pre + (pre === 'tel:' ? v.replace(/[^0-9+]/g, '') : v) }, h('span', {}, l), v)),
       h('button', { class: 'btn ghost sm', onclick: () => contactForm(k, c, again) }, '수정'));
-    const btn = h('button', { class: 'prow', 'aria-expanded': 'false', onclick: () => { const on = more.classList.toggle('shut'); btn.setAttribute('aria-expanded', String(!on)); } }, h('b', {}, c.name), c.title && h('span', {}, c.title), c.dept && h('i', {}, c.dept));
+    const btn = h('button', { class: 'prow', 'aria-expanded': 'false', onclick: () => { const on = more.classList.toggle('shut'); btn.setAttribute('aria-expanded', String(!on)); } }, h('b', {}, c.name), c.title && h('span', {}, c.title));
     return h('div', { class: 'pitem' }, btn, more);
   };
-  const psec = people && h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '담당자' + (people.length ? ' ' + people.length : '')), people.map(who), h('button', { class: 'btn ghost sm padd', onclick: () => contactForm(k, null, again) }, '+ 담당자 추가'));
+  const psec = people && h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '담당자' + (people.length ? ' ' + people.length : '')), byDept(people).flatMap(g => [g.d && h('div', { class: 'pdept' }, g.d), ...g.list.map(who)]).filter(Boolean), h('button', { class: 'btn ghost sm padd', onclick: () => contactForm(k, null, again) }, '+ 담당자 추가'));
   return [h('div', { class: 'dsec' }, h('div', { class: 'dlab' }, '주소'), addr), psec, files && sect('card', '담당자 명함'), files && sect('biz', '사업자등록증')];
+}
+// 담당자 순서: 부서별로 묶고 그 안에서 직급 높은 순(같으면 넣은 순). 부서가 없는 사람이 맨 위, 부서는 가장 높은 사람의 직급순
+const RANKS = [[/부회장/, 1], [/회장/, 0], [/부사장/, 3], [/대표|사장|CEO/i, 2], [/전무/, 4], [/상무/, 5], [/이사|C[FTO]O/i, 6], [/본부장|실장|센터장|그룹장/, 7], [/부장|팀장|수석|파트장/, 8], [/차장|책임/, 9], [/과장/, 10], [/선임/, 11], [/대리/, 12], [/주임|계장/, 13], [/사원|매니저|프로|연구원/, 14]];
+const rankOf = t => { const r = RANKS.find(([re]) => re.test(t || '')); return r ? r[1] : 99; };
+function byDept(people) {
+  const m = new Map(); people.forEach(c => { const d = (c.dept || '').trim(); if (!m.has(d)) m.set(d, []); m.get(d).push(c); });
+  return [...m].map(([d, list]) => ({ d, list: list.sort((a, b) => rankOf(a.title) - rankOf(b.title)) }))
+    .sort((a, b) => (a.d !== '') - (b.d !== '') || rankOf(a.list[0].title) - rankOf(b.list[0].title) || a.d.localeCompare(b.d, 'ko'));
 }
 // 담당자 넣기·고치기. 삭제는 넣은 사람과 관리자만
 function contactForm(k, c, again) {
