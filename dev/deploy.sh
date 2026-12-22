@@ -3,6 +3,7 @@
 #
 #   bash dev/deploy.sh "무엇을 왜 바꿨는지 한 줄"          앱을 고쳤을 때 (버전을 자동으로 올림)
 #   bash dev/deploy.sh --docs "무엇을 왜 바꿨는지 한 줄"   문서·SQL 만 고쳤을 때 (버전 그대로)
+#   bash dev/deploy.sh --undo                              마지막 앱 배포를 취소 (취소한 내용을 새 버전으로 올림. 기록은 지우지 않음)
 #
 # 하는 일: 고친 것을 커밋 → 최신 받아 그 위에 올림 → 검사 → 버전 세 군데와 HANDOFF 버전 줄 올림 → 푸시 → 반영 확인.
 # 최신과 같은 부분이 겹치면 아무것도 올리지 않고 멈춘다(끝 코드 2). 그때는 한쪽을 골라 덮지 말고 사람에게 보여 준다.
@@ -13,12 +14,32 @@ say() { printf '%s\n' "$*"; }
 die() { say "멈춤: $*"; exit 1; }
 
 DOCS=0; [ "${1:-}" = "--docs" ] && { DOCS=1; shift; }
-MSG="${1:-}"; [ -n "$MSG" ] || die '커밋 메시지를 적어 주세요. 예: bash dev/deploy.sh "달력 칩 색 수정"'
+UNDO=0; [ "${1:-}" = "--undo" ] && { UNDO=1; shift; }
+MSG="${1:-}"; [ -n "$MSG" ] || [ "$UNDO" = 1 ] || die '커밋 메시지를 적어 주세요. 예: bash dev/deploy.sh "달력 칩 색 수정"'
 REMOTE="${DEPLOY_REMOTE:-origin}"
 CHECK_URL="${DEPLOY_CHECK_URL:-https://keuncpa.github.io/sched84/version.json}"
 
 [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || die "main 브랜치에서만 배포합니다."
 [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ] && die "끝나지 않은 rebase 가 있습니다. 먼저 정리하세요."
+
+# 0. 되돌리기: 앱 파일을 마지막으로 바꾼 배포 하나를 취소한 상태로 만들어 두고, 아래 순서 그대로 새 버전으로 올림
+#    (DB 변경과 그사이 사람들이 넣은 데이터는 되돌아가지 않음. 한 번 더 실행하면 그 앞 배포가 아니라 방금 취소를 다시 취소함)
+if [ "$UNDO" = 1 ]; then
+  [ -z "$(git status --porcelain)" ] || die "고치던 것이 남아 있습니다. 되돌리기는 깨끗한 상태에서만 합니다(먼저 배포하거나 치워 두세요)."
+  git fetch -q "$REMOTE" main || die "최신을 받지 못했습니다(네트워크·권한 확인)."
+  [ "$(git rev-list --count "$REMOTE/main..HEAD")" = 0 ] || die "아직 올리지 않은 내 커밋이 있습니다. 먼저 배포하세요."
+  git merge -q --ff-only "$REMOTE/main" || die "최신으로 맞추지 못했습니다."
+  X=$(git log -1 --format=%H -- index.html sw.js config.js manifest.json)
+  [ -n "$X" ] && git rev-parse -q --verify "$X^" >/dev/null || die "되돌릴 배포를 찾지 못했습니다."
+  say "되돌릴 배포: $(git log -1 --format='%h %an %ad  %s' --date=format:'%m/%d %H:%M' "$X")"
+  git revert --no-commit "$X" >/dev/null 2>&1 || true
+  git checkout -q HEAD -- HANDOFF.md 2>/dev/null || true      # 문서는 그대로 둠(버전 줄은 아래에서 새로 적힘)
+  if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+    FILES=$(git diff --name-only --diff-filter=U | tr '\n' ' '); git revert --abort 2>/dev/null || git reset -q --hard HEAD
+    say "멈춤: 그 배포 뒤에 같은 부분이 또 바뀌어 자동으로 되돌릴 수 없습니다. 아무것도 올리지 않았습니다. 겹친 파일: $FILES"; exit 2
+  fi
+  [ -n "$MSG" ] || MSG="되돌림: $(git log -1 --format=%s "$X")"
+fi
 
 # 1. 올리면 안 되는 것
 git add -A
@@ -30,6 +51,7 @@ grep -Eq 'SUPABASE_URL: *"https://[a-z0-9]+\.supabase\.co"' config.js || { git r
 
 # 2. 커밋 (고친 것이 없고 아직 안 올린 커밋도 없으면 할 일 없음)
 if ! git diff --cached --quiet; then git commit -q -m "$MSG" || die "커밋 실패"; fi
+rm -f .git/REVERT_HEAD
 git fetch -q "$REMOTE" main || die "최신을 받지 못했습니다(네트워크·권한 확인)."
 [ "$(git rev-list --count "$REMOTE/main..HEAD")" -gt 0 ] || { say "올릴 것이 없습니다."; exit 0; }
 
