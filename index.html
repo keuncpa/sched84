@@ -247,7 +247,7 @@ h2.sec{margin:0;border-bottom:.5px solid var(--line)}h2.sec:has(.on){border-colo
 .cell.sel:not(.today) .num{background:var(--text);color:var(--card);font-weight:600}
 .cell.out .num{opacity:.3}.cell.out .chip{opacity:.55}
 .chip{border-radius:4px;padding:1px 4px;margin:2px 1.5px 0;font-weight:500}
-.more{padding-left:5px}
+.more{padding-left:5px}.chip.gap{visibility:hidden}
 .grid .chip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;letter-spacing:-.06em;padding:1px 2px;margin:2px .5px 0}.grid .cell{padding-left:0;padding-right:0}.grid .chip b,.grid .chip u{display:inline;white-space:nowrap;-webkit-line-clamp:unset;line-height:inherit}
 /* 목록: 테두리 없는 둥근 흰 묶음, 안쪽으로 들어간 구분선 */
 .item{padding:11px 14px;gap:11px;border-bottom:0;position:relative}
@@ -335,7 +335,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-29.1.101';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-29.2.103';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -694,8 +694,24 @@ const names = (e, max = 3, day = null) => { const n = (day ? whoOn(e, day) : who
 const visible = e => !S.hide.has(e.type) && (!justMe() || isMine(e)) && (!S.client || mineCal() || e.client_id === S.client);
 // 칩·막대 색: 기본은 거래처 색(거래처가 없는 일정은 유형 색). '색: 유형'으로 바꾸면 전부 유형 색.
 const ec = e => { const k = S.colorBy === 'client' ? cli(e.client_id) : null; return k ? 'fill c-' + k.color : cc(e.type); };
-const onDay = d => S.events.filter(e => e.start_date <= d && e.end_date >= d && visible(e) && (!justMe() || inSpan(e, S.user.id, d)))
-  .sort((a, b) => (cat(b.type).shared - cat(a.type).shared) || (cat(a.type).sort - cat(b.type).sort) || (a.start_date < b.start_date ? -1 : a.start_date > b.start_date ? 1 : 0));
+// 달력의 줄 순서: 먼저 시작한 일정이 위. 같은 업무가 사람마다 따로 등록돼 있거나 주말만 비면 이어진 한 줄로 보고 맨 처음 시작일을 씀
+const lineKey = e => (e.client_id || e.type) + '|' + e.title;
+function lineRuns() {
+  const by = new Map();
+  for (const e of S.events) if (visible(e)) { const k = lineKey(e); if (!by.has(k)) by.set(k, []); by.get(k).push(justMe() ? spanOf(e, S.user.id) : [e.start_date, e.end_date]); }
+  for (const [k, l] of by) {
+    const runs = []; l.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    for (const [a, b] of l) { const q = runs[runs.length - 1]; if (q && a <= addDays(q[1], 3)) { if (b > q[1]) q[1] = b; } else runs.push([a, b]); }
+    by.set(k, runs);
+  }
+  return (e, d) => (by.get(lineKey(e)) || []).find(q => q[0] <= d && d <= q[1]) || [e.start_date, e.end_date];
+}
+const byStart = (d, run) => (a, b) => {
+  const [as, ae] = run(a, d), [bs, be] = run(b, d);
+  return (cat(b.type).shared - cat(a.type).shared) || (as < bs ? -1 : as > bs ? 1 : 0) || (ae > be ? -1 : ae < be ? 1 : 0) || fullName(a).localeCompare(fullName(b), 'ko') || (a.id < b.id ? -1 : 1);
+};
+const onDay = (d, run = isCal() ? lineRuns() : null) => S.events.filter(e => e.start_date <= d && e.end_date >= d && visible(e) && (!justMe() || inSpan(e, S.user.id, d)))
+  .sort(run ? byStart(d, run) : (a, b) => (cat(b.type).shared - cat(a.type).shared) || (cat(a.type).sort - cat(b.type).sort) || (a.start_date < b.start_date ? -1 : a.start_date > b.start_date ? 1 : 0));
 const canEdit = e => e.owner_id === S.user.id || (S.me.is_admin && e.members && e.members.length > 0);
 const canDelete = e => e.owner_id === S.user.id || S.me.is_admin;
 
@@ -1111,7 +1127,7 @@ const calChipKids = e => {
 };
 // 같은 거래처(없으면 같은 유형)에 제목까지 같은 일정은 화면에서 하나로 보여 줌.
 // (한 업무라도 사람마다 기간이 다르면 일정이 여러 개로 등록되는데, 달력 칸에서는 같은 글자가 여러 번 나올 필요가 없음)
-const uniqEvents = list => { const seen = new Set(); return list.filter(e => { const k = (e.client_id || e.type) + '|' + e.title; if (seen.has(k)) return false; seen.add(k); return true; }); };
+const uniqEvents = list => { const seen = new Set(); return list.filter(e => { const k = lineKey(e); if (seen.has(k)) return false; seen.add(k); return true; }); };
 const chipText = e => { if (cat(e.type).shared) return e.title; const p = whoOf(e); return `${nameOf(p.includes(S.user.id) ? S.user.id : p[0])}${p.length > 1 ? '+' + (p.length - 1) : ''} ${e.title}`; };
 function eventItem(e, showWho = true, back = null, { day = null, uid = null } = {}) {   // day: 그날 투입되는 사람만 이름에 / uid: 그 사람의 투입 기간으로 표시
   return h('button', { class: 'item', onclick: () => openDetail(e, back) },
@@ -1122,6 +1138,30 @@ function eventItem(e, showWho = true, back = null, { day = null, uid = null } = 
 }
 
 /* ---------- 달력 ---------- */
+// 한 주(7일)의 칸마다 줄 자리를 정함: 한 번 잡은 줄은 그 주 안에서 끝날 때까지 그대로, 새로 시작한 일정은 그 아래(아래가 차면 빈 줄).
+// 부서 공통 일정은 맨 아래에 두되, 자리가 없으면 '+n' 에 숨지 않게 맨 아랫줄을 내줌
+function weekLines(days, max) {
+  const cap = days.some(l => l.length > max) ? max - 1 : max;
+  const home = new Map();   // 일정 → 이 주에 잡은 줄. 부서 공통 일정에 하루 가려져도 다음 날 그 줄로 돌아옴
+  let prev = [];
+  return days.map(l => {
+    const today = new Map(l.map(e => [lineKey(e), e])), slots = Array.from({ length: cap }, (_, i) => prev[i] && today.get(lineKey(prev[i])) || null);
+    for (const e of l) { const i = home.get(lineKey(e)); if (i !== undefined && !slots[i]) slots[i] = e; }
+    const has = e => slots.some(x => x && lineKey(x) === lineKey(e)), shared = e => cat(e.type).shared;
+    for (const e of [...l.filter(e => !shared(e)), ...l.filter(shared)]) {
+      if (has(e)) continue;
+      let i = cap; while (i > 0 && !slots[i - 1]) i--;      // 맨 아래 일정 바로 밑
+      if (i >= cap) i = slots.indexOf(null);
+      if (i < 0 && shared(e)) for (let j = cap - 1; j >= 0 && i < 0; j--) if (!shared(slots[j])) i = j;
+      if (i >= 0) slots[i] = e;
+    }
+    prev = slots.slice(); slots.forEach((e, i) => { if (e) home.set(lineKey(e), i); });
+    const rest = l.filter(e => !has(e));
+    while (slots.length && !slots[slots.length - 1]) slots.pop();
+    if (rest.length === 1) slots.push(rest.pop());           // 하나만 남으면 '+1' 대신 그대로 보여 줌
+    return { slots, more: rest.length };
+  });
+}
 function viewCal() {
   const [start, , rows] = monthSpan(), t = today(), mon = S.month.slice(0, 7);
   // PC 큰 화면: 한 달 전체가 스크롤 없이 보이도록 칸 높이를 창 높이에서 계산(너무 크지도 작지도 않게 96~170px — 아주 낮은 창에서는 조금 스크롤), 칸에 들어갈 일정 수도 거기에 맞춤
@@ -1129,12 +1169,14 @@ function viewCal() {
     cellH = wide ? Math.min(170, Math.max(96, Math.floor((tabsTop - calTop - 38 - 10) / rows))) : 0;
   const max = wide ? Math.max(2, Math.floor((cellH - 30) / 22)) : 4;   // 폰은 칩 4개까지
   const grid = h('div', { class: 'grid card' + (slideDir > 0 ? ' inL' : slideDir < 0 ? ' inR' : ''), style: `--rows:${rows}` + (wide ? `;--cellh:${cellH}px` : '') }, DOW.map((d, i) => h('div', { class: 'dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') }, d)));
+  const run = lineRuns(), lines = [];
+  for (let w = 0; w < rows; w++) lines.push(...weekLines(Array.from({ length: 7 }, (_, i) => uniqEvents(onDay(addDays(start, w * 7 + i), run))), max));
   for (let i = 0; i < rows * 7; i++) {
-    const d = addDays(start, i), evs = uniqEvents(onDay(d)), dw = i % 7;
+    const d = addDays(start, i), { slots, more } = lines[i], dw = i % 7;
     grid.append(h('button', { class: 'cell' + (d.slice(0, 7) !== mon ? ' out' : '') + (d === t ? ' today' : '') + (d === S.sel ? ' sel' : ''), onclick: () => { S.sel = d; viewCal(); openDay(d); } },
       h('span', { class: 'numrow' }, h('span', { class: 'num' + (dw === 0 ? ' sun' : dw === 6 ? ' sat' : '') }, parse(d).getDate()), d === t && h('span', { class: 'todaytag' }, '오늘')),
-      evs.slice(0, evs.length > max ? max - 1 : max).map(e => h('span', { class: 'chip ' + ec(e) }, calChipKids(e))),
-      evs.length > max && h('span', { class: 'more' }, `+${evs.length - (max - 1)}`)));
+      slots.map(e => e ? h('span', { class: 'chip ' + ec(e) }, calChipKids(e)) : h('span', { class: 'chip gap', 'aria-hidden': 'true' }, '\u00a0')),
+      more > 0 && h('span', { class: 'more' }, `+${more}`)));
   }
   slideDir = 0;
   if (mineCal()) {   // 아래에는 고른 날이 아니라 그 달의 내 일정 전체
