@@ -335,7 +335,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-22.4.96';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-29.1.101';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -667,7 +667,7 @@ const S = {
   user: null, me: null, profiles: [], pmap: {}, events: [], mine: [], notices: [],
   view: 'cal', month: today().slice(0, 8) + '01', week: mondayOf(today()), sel: today(),
   hide: new Set(), onlyMine: false, sheet: false,
-  client: '', teamBy: 'people', colorBy: 'client',   // 거래처 필터 / 팀 보기 기준 / 칩 색 기준(거래처·유형)
+  client: '', teamBy: 'people', colorBy: 'client', mineBy: 'month',   // mineBy: 내 일정 탭 보기(month 월별 / list 목록) · 거래처 필터 / 팀 보기 기준 / 칩 색 기준(거래처·유형)
 };
 // 자동 업데이트로 화면이 다시 열릴 때, 보고 있던 탭·달·주·필터를 그대로 이어 줌 (1분 안에 다시 열린 경우만)
 try {
@@ -682,15 +682,19 @@ const nameOf = id => (S.pmap[id] && S.pmap[id].name) || '?';
 const bySeniority = (a, b) => (a.sort ?? 100000) - (b.sort ?? 100000) || a.name.localeCompare(b.name, 'ko');
 const whoOf = e => (e.members && e.members.length) ? e.members : [e.owner_id];   // 배정이 있으면 배정된 사람들, 없으면 작성자
 const isMine = e => whoOf(e).includes(S.user.id);
+// 내 일정 탭의 월별 달력: 달력 탭과 같은 화면을 쓰되 로그인한 본인 일정만. 달력 탭의 필터(거래처·내 일정만)와는 서로 영향 없음
+const mineCal = () => S.view === 'mine' && S.mineBy === 'month';
+const isCal = () => S.view === 'cal' || mineCal();
+const justMe = () => S.onlyMine || mineCal();
 // 한 일정 안에서 그 사람이 실제 투입되는 기간. 따로 정하지 않았으면 일정 전체 기간 (일정 기간 밖으로 나간 값은 잘라 냄)
 const spanOf = (e, uid) => { const sp = (e.spans || {})[uid]; if (!sp) return [e.start_date, e.end_date]; const a = sp[0] && sp[0] > e.start_date ? sp[0] : e.start_date, b = sp[1] && sp[1] < e.end_date ? sp[1] : e.end_date; return a <= b ? [a, b] : [e.start_date, e.end_date]; };
 const inSpan = (e, uid, d) => { const [a, b] = spanOf(e, uid); return a <= d && d <= b; };
 const whoOn = (e, d) => whoOf(e).filter(u => inSpan(e, u, d));   // 그날 실제로 투입되는 사람
 const names = (e, max = 3, day = null) => { const n = (day ? whoOn(e, day) : whoOf(e)).map(id => S.pmap[id] || { name: nameOf(id) }).map(q => ({ name: q.name, sort: q.left_at ? 1e6 : q.sort })).sort(bySeniority).map(q => q.name); return n.length > max ? `${n.slice(0, max).join(', ')} 외 ${n.length - max}명` : n.join(', '); };
-const visible = e => !S.hide.has(e.type) && (!S.onlyMine || isMine(e)) && (!S.client || e.client_id === S.client);
+const visible = e => !S.hide.has(e.type) && (!justMe() || isMine(e)) && (!S.client || mineCal() || e.client_id === S.client);
 // 칩·막대 색: 기본은 거래처 색(거래처가 없는 일정은 유형 색). '색: 유형'으로 바꾸면 전부 유형 색.
 const ec = e => { const k = S.colorBy === 'client' ? cli(e.client_id) : null; return k ? 'fill c-' + k.color : cc(e.type); };
-const onDay = d => S.events.filter(e => e.start_date <= d && e.end_date >= d && visible(e) && (!S.onlyMine || inSpan(e, S.user.id, d)))
+const onDay = d => S.events.filter(e => e.start_date <= d && e.end_date >= d && visible(e) && (!justMe() || inSpan(e, S.user.id, d)))
   .sort((a, b) => (cat(b.type).shared - cat(a.type).shared) || (cat(a.type).sort - cat(b.type).sort) || (a.start_date < b.start_date ? -1 : a.start_date > b.start_date ? 1 : 0));
 const canEdit = e => e.owner_id === S.user.id || (S.me.is_admin && e.members && e.members.length > 0);
 const canDelete = e => e.owner_id === S.user.id || S.me.is_admin;
@@ -901,7 +905,7 @@ async function logout() { await pushLogout(); await store.signOut(); S.user = S.
 let elNav, elMain, elTabs, elFab;
 function renderShell() {
   elNav = h('div', { class: 'nav' }); elMain = h('main', {});
-  elTabs = h('div', {}); elFab = h('button', { class: 'fab', 'aria-label': '일정 추가', onclick: () => openForm({ start_date: S.view === 'cal' ? S.sel : today() }) }, '+');
+  elTabs = h('div', {}); elFab = h('button', { class: 'fab', 'aria-label': '일정 추가', onclick: () => openForm({ start_date: isCal() ? S.sel : today() }) }, '+');
   mount(
     h('header', {}, h('div', { class: 'hrow' }, h('h1', {}, DEPT + ' 일정표'), h('button', { class: 'upd', 'aria-label': '새로고침', onclick: ev => manualUpdate(ev.currentTarget) }, '↻ 새로고침'), elFab), elNav),
     installBar(), pushBar(),
@@ -940,12 +944,12 @@ function showNotices() {
 function setView(v) { closeSheet(); S.view = v; refresh(); window.scrollTo(0, 0); }   // 상세 화면에서 탭을 눌러도 바로 그 탭으로 이동
 const WIDE = () => window.matchMedia('(min-width:1000px)').matches;
 function renderChrome() {
-  document.body.dataset.view = S.view;   // PC 큰 화면에서 달력·팀 보기만 넓게 쓰기 위한 표시
+  document.body.dataset.view = isCal() ? 'cal' : S.view;   // PC 큰 화면에서 달력·팀 보기만 넓게 쓰기 위한 표시
   const tabs = [['cal', '달력'], ['team', '팀 보기'], ['mine', '내 일정'], ['cli', '거래처'], ['set', '설정']];
   elTabs.replaceChildren(...tabs.map(([v, lb]) => { const ic = h('b', { 'aria-hidden': 'true' }); ic.innerHTML = `<svg viewBox="0 0 24 24">${TAB_ICONS[v]}</svg>`; const n = v === 'mine' ? S.notices.length : 0; return h('button', { class: S.view === v ? 'on' : '', 'aria-label': n ? `${lb}, 새 알림 ${n}건` : null, onclick: () => { setView(v); if (n) showNotices(); } }, ic, lb, n ? h('i', { class: 'nbadge' }, n > 9 ? '9+' : String(n)) : null); }));
   elFab.style.display = S.view === 'set' || S.view === 'cli' ? 'none' : '';
-  if (S.view === 'cal' || S.view === 'team') {
-    const cal = S.view === 'cal', m = parse(S.month);
+  if (isCal() || S.view === 'team') {
+    const cal = isCal(), m = parse(S.month);
     const label = cal ? `${m.getFullYear()}년 ${m.getMonth() + 1}월` : `${md(S.week)} – ${md(addDays(S.week, 6))}`;
     const move = shift;
     elNav.replaceChildren(h('div', { class: 'label' }, label),
@@ -959,7 +963,7 @@ function renderChrome() {
 // 이전/다음 달(달력)·주(팀 보기)로 이동. 화살표 버튼과 달력 좌우 밀기가 함께 씀.
 let slideDir = 0;
 function shift(n) {
-  if (S.view === 'cal') { const d = parse(S.month); d.setDate(1); d.setMonth(d.getMonth() + n); S.month = ymd(d); slideDir = n; }
+  if (isCal()) { const d = parse(S.month); d.setDate(1); d.setMonth(d.getMonth() + n); S.month = ymd(d); slideDir = n; }
   else { S.week = addDays(S.week, 7 * n); slideDir = n; }
   refresh();
 }
@@ -983,7 +987,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     const n = e.key === 'ArrowLeft' ? -1 : 1;
     if (dayOpen) { e.preventDefault(); goDay(addDays(dayOpen, n)); }
-    else if (!open && (S.view === 'cal' || S.view === 'team')) { e.preventDefault(); shift(n); }
+    else if (!open && (isCal() || S.view === 'team')) { e.preventDefault(); shift(n); }
   } else if (!open && /^[1-4]$/.test(e.key)) setView(VIEW_ORDER[+e.key - 1]);
 
 });
@@ -991,7 +995,7 @@ document.addEventListener('keydown', e => {
 (() => {
   let x0 = 0, y0 = 0, t0 = 0, ok = false, tw = null, sl = 0;
   document.addEventListener('touchstart', e => {
-    ok = !!S.me && (S.view === 'cal' || S.view === 'team') && e.touches.length === 1 && !!e.target.closest('main') && !e.target.closest('.filters') && !document.querySelector('.ov');
+    ok = !!S.me && (isCal() || S.view === 'team') && e.touches.length === 1 && !!e.target.closest('main') && !e.target.closest('.filters') && !document.querySelector('.ov');
     if (ok) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); tw = S.view === 'team' ? e.target.closest('.twrap') : null; sl = tw ? tw.scrollLeft : 0; }
   }, { passive: true });
   document.addEventListener('touchend', e => {
@@ -1038,7 +1042,7 @@ function busy(on) { const hd = document.querySelector('header'); if (hd) hd.clas
 async function refresh() {
   if (!S.me) return;
   renderChrome(); loadNotices();
-  const my = ++seq, view = S.view;
+  const my = ++seq, view = mineCal() ? 'cal' : S.view;   // 내 일정의 월별 달력은 달력 탭과 같은 자료를 씀
   const base = view === 'set' || view === 'cli', sig = () => view === 'set' ? baseSig() : JSON.stringify(CLIENTS);   // 설정·거래처 탭은 일정이 아니라 기본 자료를 보여 줌
   const draw = () => ({ cal: viewCal, team: viewTeam, mine: viewMine, set: viewSet, cli: viewCli })[view]();
   let key = null;
@@ -1062,6 +1066,7 @@ async function refresh() {
   if (firstLoad) { firstLoad = false; S.mine = fresh; draw(); return; }
   if (view === 'mine') S.mine = fresh; else if (!base) S.events = fresh;
   if (view === 'cal') warmMonths();
+  if (mineCal() && !DEMO) store.myEvents(S.user.id, addDays(today(), -7)).then(m => { cache.mine = m; }).catch(() => {});   // 알림 목록에서 상세로 갈 때 씀
   const after = base ? sig() : JSON.stringify(fresh);
   if (after !== before) draw();             // 3) 바뀐 게 있을 때만 다시 그림 (입력 중인 칸·스크롤을 건드리지 않게)
 }
@@ -1132,13 +1137,20 @@ function viewCal() {
       evs.length > max && h('span', { class: 'more' }, `+${evs.length - (max - 1)}`)));
   }
   slideDir = 0;
-  const evs = onDay(S.sel);
-  elMain.replaceChildren(filterBar(), grid, h('h2', {}, `${md(S.sel)} 일정`),
-    h('div', { class: 'card list' }, evs.length ? evs.map(e => eventItem(e)) : h('div', { class: 'empty' }, '등록된 일정이 없습니다.')));
+  if (mineCal()) {   // 아래에는 고른 날이 아니라 그 달의 내 일정 전체
+    const last = addDays(S.month, new Date(parse(S.month).getFullYear(), parse(S.month).getMonth() + 1, 0).getDate() - 1), uid = S.user.id;
+    const list = S.events.filter(e => { const [a, b] = spanOf(e, uid); return visible(e) && a <= last && b >= S.month; }).sort((a, b) => spanOf(a, uid)[0] < spanOf(b, uid)[0] ? -1 : 1);
+    elMain.replaceChildren(mineMode(), grid, h('h2', {}, `${parse(S.month).getMonth() + 1}월 내 일정 ${list.length}건`),
+      h('div', { class: 'card list' }, list.length ? list.map(e => eventItem(e, false, null, { uid })) : h('div', { class: 'empty' }, '등록된 일정이 없습니다.')));
+  } else {
+    const evs = onDay(S.sel);
+    elMain.replaceChildren(filterBar(), grid, h('h2', {}, `${md(S.sel)} 일정`),
+      h('div', { class: 'card list' }, evs.length ? evs.map(e => eventItem(e)) : h('div', { class: 'empty' }, '등록된 일정이 없습니다.')));
+  }
   if (wide) { const top = Math.round(grid.getBoundingClientRect().top + scrollY); if (Math.abs(top - calTop) > 6) { calTop = top; viewCal(); } }   // 달력 위쪽 높이를 실제로 재서 한 번 더 맞춤
 }
 let calTop = 250, rzT = 0;
-addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (S.me && S.view === 'cal' && document.querySelector('.grid') && !document.querySelector('.ov')) viewCal(); }, 150); });
+addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (S.me && isCal() && document.querySelector('.grid') && !document.querySelector('.ov')) viewCal(); }, 150); });
 
 /* ---------- 팀 보기(주간) ---------- */
 function viewTeam() {
@@ -1358,8 +1370,10 @@ async function openClient(id, back = null) {
 }
 
 /* ---------- 내 일정 ---------- */
+const mineMode = () => h('div', { class: 'mode' }, [['month', '월별'], ['list', '목록']].map(([v, l]) => h('button', { class: S.mineBy === v ? 'on' : '', onclick: () => { if (S.mineBy !== v) { S.mineBy = v; refresh(); } } }, l)));
 function viewMine() {
-  elMain.replaceChildren(h('h2', {}, '내 일정 (최근 1주 ~ 예정)'),
+  if (mineCal()) return viewCal();
+  elMain.replaceChildren(mineMode(), h('h2', {}, '내 일정 (최근 1주 ~ 예정)'),
     h('div', { class: 'card list' }, S.mine.length ? S.mine.map(e => eventItem(e, false, null, { uid: S.user.id })) : h('div', { class: 'empty' }, firstLoad ? '불러오는 중…' : '내 일정이 없습니다. 오른쪽 아래 + 버튼으로 추가하세요.')));
 }
 
@@ -1894,9 +1908,9 @@ function openDay(d) {
 // 그날 일정 창의 ‹ › : 전날·다음 날로. 보고 있던 달(주)을 벗어나면 달력(주)도 같이 넘김
 async function goDay(d) {
   S.sel = d; let moved = false;
-  if (S.view === 'cal') { const [a, b] = monthSpan(); if (d < a || d > b) { S.month = d.slice(0, 8) + '01'; moved = true; } }
+  if (isCal()) { const [a, b] = monthSpan(); if (d < a || d > b) { S.month = d.slice(0, 8) + '01'; moved = true; } }
   else if (S.view === 'team') { if (d < S.week || d > addDays(S.week, 6)) { S.week = mondayOf(d); moved = true; } }
-  if (!moved) { if (S.view === 'cal') viewCal(); return openDay(d); }
+  if (!moved) { if (isCal()) viewCal(); return openDay(d); }
   const p = refresh(); openDay(d);          // 저장해 둔 내용으로 먼저 보여 주고
   await p; if (dayOpen === d) openDay(d);   // 새로 받아온 내용으로 한 번 더
 }
@@ -1998,7 +2012,7 @@ function openForm(init) {
         if (changed && stay.length) store.noticePost(id, stay, 'update').catch(() => {});
         if (ev.id && del.length) store.noticePost(id, del, 'remove').catch(() => {});
       }
-      closeSheet(); toast('저장했습니다.'); if (S.view === 'cal') S.sel = s.value; refresh();
+      closeSheet(); toast('저장했습니다.'); if (isCal()) S.sel = s.value; refresh();
       if (jobs.length) {   // 알림은 저장이 끝난 뒤 따로 보냄 (알림이 실패해도 일정은 저장된 상태)
         const rs = await Promise.all(jobs.map(j => j.then(r => r || {}, () => null)));
         if (rs.some(r => r === null)) toast('저장했습니다. 다만 알림 전송에는 실패했습니다.');
