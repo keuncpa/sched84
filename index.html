@@ -339,7 +339,7 @@ body[data-view=team] .team td{height:56px}
 'use strict';
 const CFG = window.APP_CONFIG || {};
 const DEMO = !(CFG.SUPABASE_URL && CFG.SUPABASE_KEY);
-const APP_VERSION = '2026-12-29.3.104';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
+const APP_VERSION = '2026-12-29.4.109';   // 날짜.그날 몇 번째 배포.처음부터 누적 배포 횟수 — version.json 과 함께 올림 → 열려 있는 앱이 스스로 새로고침
 const HASH0 = location.hash;   // 비밀번호 재설정 링크로 들어왔는지 판별용
 const DEPT = CFG.DEPT_NAME || '84부';
 
@@ -550,7 +550,7 @@ function supaStore(sb) {
     },
     async notifySignup() { const { error } = await sb.functions.invoke('notify', { body: { kind: 'signup' } }); if (error) throw error; },
     async notify(id, users, kind) { const { data, error } = await sb.functions.invoke('notify', { body: { event_id: id, user_ids: users, kind } }); if (error) throw error; return data; },
-    // 내 일정 알림함(v21): 아직 안 읽은 것, 남기기(관리자), 모두 읽음
+    // 내 일정 알림함(v21): 아직 안 읽은 것, 남기기(관리자·작성자), 모두 읽음
     async notices() { return ok(await sb.from('notices').select('id,event_id,kind,label,s,e,os,oe').is('read_at', null).order('id', { ascending: false }).limit(50)); },
     async noticePost(id, users, kind) { ok(await sb.rpc('notice_post', { p_event: id, p_users: users, p_kind: kind })); },
     async noticesRead() { ok(await sb.rpc('notices_read')); },
@@ -2012,7 +2012,9 @@ function openForm(init) {
   const kopts = CLIENTS.filter(c => c.active || c.id === ev.client_id);
   const ksel = h('select', { class: 'inp' }, h('option', { value: '' }, '선택 안 함'), kopts.map(c => h('option', { value: c.id }, c.name)));
   ksel.value = ev.client_id || '';
-  ksel.addEventListener('change', () => drawType());
+  // 참여자(팀원 배정)를 바꿀 수 있는 사람: 관리자, 그리고 거래처가 지정된 일정의 작성자(v22). 이 화면은 작성자나 관리자만 열 수 있음
+  const canAssign = () => S.me.is_admin || !!ksel.value, asg = h('div', {});
+  ksel.addEventListener('change', () => { drawType(); asg.hidden = !canAssign(); });
   const title = h('input', { type: 'text', maxlength: 60, value: ev.title }), tlab = h('label', {}, '제목');
   const s = h('input', { type: 'date', value: ev.start_date, onchange: () => { if (e.value < s.value) e.value = s.value; } }), e = h('input', { type: 'date', value: ev.end_date });
   const memo = h('textarea', { maxlength: 500, placeholder: '집합 시간, 장소 등 (선택)' }); memo.value = ev.memo || '';
@@ -2025,7 +2027,7 @@ function openForm(init) {
     quick.replaceChildren(...(hint.quick || []).map(q => h('button', { type: 'button', onclick: () => { title.value = q; } }, q)));
   };
   drawType();
-  // 관리자 전용: 이 일정에 넣을 팀원 선택
+  // 이 일정에 넣을 팀원 선택
   const sel = new Set(ev.members), pick = h('div', { class: 'pick' }), rolesBox = h('div', {});
   const roles = { ...(ev.roles || {}) }, roles0 = { ...(ev.roles || {}) };
   // 사람별 투입 기간: 값이 없으면 일정 전체 기간. openSpan 은 날짜 칸을 펼쳐 둔 사람
@@ -2052,7 +2054,7 @@ function openForm(init) {
       return h('div', { class: 'rrow' }, h('div', { class: 'r1' }, h('span', {}, p.name + (p.approved ? '' : ' (퇴사)')), tog, rs), on && h('div', { class: 'r2' }, ds, h('i', {}, '–'), de));
     }))] : []));
   };
-  drawPick();
+  drawPick(); asg.append(h('label', {}, '팀원 배정'), pick, rolesBox); asg.hidden = !canAssign();
   const btn = h('button', { class: 'btn', type: 'submit' }, '저장');
   sheet(h('h3', {}, ev.id ? '일정 수정' : '일정 추가'), h('form', { onsubmit: async x => {
     x.preventDefault();
@@ -2063,7 +2065,7 @@ function openForm(init) {
     try {
       const id = await store.save({ id: ev.id, owner_id: S.user.id, type: ev.type, title: title.value.trim(), start_date: s.value, end_date: e.value, memo: memo.value.trim(), client_id: ksel.value || null });
       let jobs = [];
-      if (S.me.is_admin) {
+      if (canAssign()) {
         const add = [...sel].filter(u => !before.members.has(u)), del = [...before.members].filter(u => !sel.has(u)), stay = [...sel].filter(u => before.members.has(u));
         // 투입 기간 정리: 일정 기간 밖은 잘라 내고, 전체 기간과 같으면 "따로 정하지 않음"으로 저장
         const fin = {}, old = JSON.parse(spans0);
@@ -2096,7 +2098,7 @@ function openForm(init) {
     tlab, title, quick,
     h('div', { class: 'row2' }, h('div', {}, h('label', {}, '시작일'), s), h('div', {}, h('label', {}, '종료일'), e)),
     h('label', {}, '메모'), memo,
-    S.me.is_admin && h('label', {}, '팀원 배정'), S.me.is_admin && pick, S.me.is_admin && rolesBox,
+    asg,
     h('div', { class: 'btns' }, h('button', { class: 'btn ghost', type: 'button', onclick: closeSheet }, '취소'), btn)));
 }
 
