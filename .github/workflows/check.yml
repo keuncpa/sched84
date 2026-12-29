@@ -1,0 +1,40 @@
+# main 에 올릴 때마다: 문법·버전·금지 파일을 보고, 데모 모드로 앱을 띄워 탭마다 오류가 없는지 본다.
+# 올린 뒤에 도는 검사라 반영을 막지는 않는다. 실패하면 이슈를 하나 만들어 저장소 주인에게 알린다(되돌리기: bash dev/deploy.sh --undo).
+name: check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 문법·버전·금지 파일
+        run: node dev/check.mjs
+      - name: 화면 검사 준비
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+      - name: 화면 검사 (데모 모드)
+        run: node dev/check.mjs --smoke
+      - name: 실패 알림
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "자동 검사 실패 (${GITHUB_SHA::7})" \
+            --body "올린 뒤 자동 검사에서 문제가 나왔습니다. 커밋 ${GITHUB_SHA::7} · 자세한 내용: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          앱에는 이미 반영된 상태입니다. 급하면 \`bash dev/deploy.sh --undo\` 로 마지막 배포를 되돌립니다."

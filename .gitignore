@@ -4,3 +4,4 @@ nas/log/
 nas/vendor/
 __pycache__/
 CLAUDE.local.md
+node_modules/

@@ -78,7 +78,8 @@ python3 -m http.server 8000      # http://localhost:8000 으로 열기
    - `git push` 를 직접 치지 않습니다. 강제 푸시는 하지 않습니다.
 4. "배포 끝: <버전>" 이 나오면 반영된 것입니다.
    - 잘못 올렸으면 `bash dev/deploy.sh --undo` 로 마지막 배포를 취소합니다(취소한 내용이 새 버전으로 올라감).
-5. 사용자는 앱의 "↻ 새로고침"을 누르거나, 앱을 다시 열면 자동으로 새 버전이 됩니다.
+5. 올린 뒤 GitHub 가 자동으로 검사합니다(`.github/workflows/check.yml` → `node dev/check.mjs --smoke`). 실패하면 저장소에 이슈가 생깁니다. 로컬에서 미리 돌리려면 `node dev/check.mjs`.
+6. 사용자는 앱의 "↻ 새로고침"을 누르거나, 앱을 다시 열면 자동으로 새 버전이 됩니다.
 
 ## 서버(Supabase) 쪽 구성
 
